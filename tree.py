@@ -13,6 +13,11 @@ class CheckError:
     col: int
     kind: str
     message: str
+    # Extra position for the fixer; not part of equality or repr.
+    #   unclosed-element: where the element was closed for the author
+    #                     (the outer end tag, or end of file)
+    #   stray-end-tag:    the innermost element open at that point, if any
+    related: tuple[int, int] | None = field(default=None, compare=False, repr=False)
 
     def __str__(self) -> str:
         return f"{self.line}:{self.col}: [{self.kind}] {self.message}"
@@ -47,6 +52,9 @@ class TreeBuilder:
 
     def _parent(self) -> Node:
         return self.stack[-1] if self.stack else self.document
+
+    def _top_pos(self) -> tuple[int, int] | None:
+        return (self.stack[-1].line, self.stack[-1].col) if self.stack else None
 
     def on_doctype(self, value: str, line: int, col: int) -> None:
         self._parent().children.append(
@@ -133,6 +141,7 @@ class TreeBuilder:
                     col,
                     "stray-end-tag",
                     f"</{name}> has no matching start tag",
+                    related=self._top_pos(),
                 )
             )
             return 0
@@ -152,6 +161,7 @@ class TreeBuilder:
                         "unclosed-element",
                         f"<{element.name}> opened here is never closed "
                         f"(implicitly closed by </{name}> at {line}:{col})",
+                        related=(line, col),
                     )
                 )
             count = len(self.stack) - match_index
@@ -170,6 +180,7 @@ class TreeBuilder:
                 col,
                 "stray-end-tag",
                 f"</{name}> has no matching start tag",
+                related=self._top_pos(),
             )
         )
         return 0
@@ -198,6 +209,7 @@ class TreeBuilder:
                     element.col,
                     "unclosed-element",
                     f"<{element.name}> opened here is never closed before end of file",
+                    related=(line, col),
                 )
             )
         for element in self.stack:

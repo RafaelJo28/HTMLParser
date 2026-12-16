@@ -188,3 +188,29 @@ def test_stray_end_tag_speed_regression():
     kinds = [e.kind for e in errors]
     assert kinds.count("stray-end-tag") == 20000
     assert kinds.count("unclosed-element") == 20000
+
+
+# ---------------------------------------------------------------- related positions
+
+
+def test_unclosed_related_points_at_closing_tag():
+    _, errors = check("<div><p>text</div>")
+    e = [x for x in errors if x.kind == "unclosed-element"][0]
+    assert (e.line, e.col) == (1, 6)
+    assert e.related == (1, 13)
+
+
+def test_unclosed_related_at_eof():
+    _, errors = check("<div>x")
+    assert errors[0].related == (1, 7)
+
+
+def test_stray_related_is_innermost_open_element():
+    _, errors = check("<div><em>a</span></div>")
+    e = [x for x in errors if x.kind == "stray-end-tag"][0]
+    assert e.related == (1, 6)
+
+
+def test_stray_related_none_at_top_level():
+    _, errors = check("</b>")
+    assert errors[0].related is None
