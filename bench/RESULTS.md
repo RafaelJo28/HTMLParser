@@ -1,66 +1,72 @@
 # Evaluation: our checker vs html5lib
 
-*Draft of the report's evaluation section (parser side). The numbers come from
-`bench/results/results.json`. To reproduce them:
-`pip install -r bench/requirements.txt && python bench/run_bench.py && python bench/make_charts.py`.*
+The numbers come from `bench/results/results.json`. To reproduce them:
+`pip install -r bench/requirements.txt && python bench/run_bench.py && python bench/make_charts.py`.
 
 ## Setup
 
 - **Systems.**
   - *Our checker* is `ll1_parser.check()`: the DFA lexer, then the LL(1) parser, which drives the tree builder.
-  - *simple_driver* uses the same lexer and tree builder with the old hand-written loop instead of the LL(1) parser. It isolates what the LL(1) machinery costs.
+  - *simple_driver* uses the same lexer and tree builder with the earlier hand-written loop instead of the LL(1) parser. It shows what the LL(1) machinery costs.
   - *html5lib 1.1* is the reference HTML5 parser (`html5lib.parse`, default etree builder).
   - All three are pure Python 3.13 on the same machine.
-- **Inputs** (`bench/gen_docs.py`).
-  - For timing: synthetic documents with 100 to 60,000 elements (7 KiB to 4.2 MiB). They contain nested containers, void elements, attributes and comments inside a valid `<!DOCTYPE html><html><head>…<body>` skeleton.
-  - For error detection: 200 valid 200-element documents, each injected with one error of each of five kinds.
-- **Timing.** Each figure is the best of 5 runs, with Python's cyclic garbage collector turned off for every system, as `timeit` does by default. With GC on, CPython repeatedly scans the growing tree, which makes large inputs look superlinear and mixes allocator noise into the comparison.
+- **Inputs** come from `testgen.py`. The generated pages contain a doctype, a head with meta, title, link and style, nested sections, paragraphs with inline markup, lists, forms, void elements, comments, a script, character references, and quoted, unquoted and boolean attributes. Every generated page has zero errors in both checkers (checked on 200 pages per run).
+  - Timing uses pages with 100 to 60,000 elements (7 KiB to 3.7 MiB).
+  - Error detection uses 200 pages of 200 elements. Each page receives one error of each of the 11 kinds `testgen.py` can inject.
+- **Timing.** Each figure is the best of 5 runs, with Python's cyclic garbage collector turned off for every system, as `timeit` does by default. With GC on, CPython repeatedly scans the growing tree and the timings become superlinear.
+- **"Points at the fault"** means at least one reported error is within 1 line of where the source was changed, or of the start tag of the element the change affects.
 
 ## 1. Speed (charts/1_time_vs_size.png, charts/2_stage_breakdown.png)
 
 | Elements | Size | Tokens | Lexer | LL(1) + tree | **Ours total** | simple_driver | **html5lib** | Ours ÷ html5lib |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 100 | 7 KiB | 905 | 1.2 ms | 1.4 ms | 2.6 ms | 1.5 ms | 2.1 ms | 1.24 |
-| 1,000 | 69 KiB | 8,656 | 11 ms | 14 ms | 26 ms | 15 ms | 20 ms | 1.28 |
-| 10,000 | 704 KiB | 86,054 | 123 ms | 139 ms | 265 ms | 161 ms | 198 ms | 1.34 |
-| 60,000 | 4.2 MiB | 515,767 | 740 ms | 829 ms | 1,588 ms | 982 ms | 1,194 ms | 1.33 |
+| 100 | 7 KiB | 939 | 1.2 ms | 1.5 ms | 2.7 ms | 1.5 ms | 2.6 ms | 1.05 |
+| 1,000 | 63 KiB | 9,022 | 11 ms | 15 ms | 26 ms | 14 ms | 22 ms | 1.17 |
+| 10,000 | 630 KiB | 88,617 | 118 ms | 149 ms | 269 ms | 162 ms | 223 ms | 1.21 |
+| 60,000 | 3.7 MiB | 537,591 | 726 ms | 909 ms | 1,644 ms | 960 ms | 1,357 ms | 1.21 |
 
-- **Linear time.** All three systems have a slope of about 1 on the log-log plot. The LL(1) parser plus tree building costs a steady **1.5–1.6 µs per token** from 900 to 516,000 tokens. That is what predictive parsing should give: each token causes a bounded number of table lookups and stack operations, with no backtracking.
-- **Within 1.24–1.34× of html5lib.** Lexing and parsing take about the same time (740 ms and 829 ms on the largest input). html5lib does more work per token (the full HTML5 tree-construction algorithm), but it has been optimised for years.
-- **The LL(1) machinery costs about 3.4–4.7× the hand-written loop** in the driver part of the pipeline (829 ms vs 982 − 740 = 242 ms). Every token is matched against grammar symbols on an explicit stack, and every ε-production is expanded and popped. In exchange, the grammar is the single specification of valid token order, and recovery is systematic instead of ad hoc. Overall, the checker is 1.6× slower than the stand-in driver.
-- **No recursion limit.** Because the stack is explicit, 20,000 levels of nesting parse without problems (`test_deep_nesting_has_no_recursion_limit`). A recursive-descent parser in CPython fails at about 1,000 levels.
+- **Linear time.** All three systems have a slope of about 1 on the log-log plot. The LL(1) parser plus tree building costs a steady **1.6–1.7 µs per token** from 939 to 537,591 tokens. Each token causes a bounded number of table lookups and stack operations, with no backtracking.
+- **Within 1.05–1.21× of html5lib.** On the largest page, lexing takes 726 ms and parsing with tree building takes 909 ms.
+- **The LL(1) machinery costs 3.4–4.8× the hand-written loop** in the driver part of the pipeline: 909 ms against 960 − 726 = 234 ms. Every token is matched against grammar symbols on an explicit stack, and every ε-production is expanded and popped. In return, the grammar is the single specification of valid token order, and error recovery is systematic instead of ad hoc.
+- **No recursion limit.** The stack is explicit, so 20,000 levels of nesting parse without problems.
 
-## 2. Correctness against the old driver
+## 2. The LL(1) parser against the old driver
 
-`test_same_tree_and_errors_as_simple_driver` and a 40,000-input fuzz run check two things for random token soup (tags, stray `<`, broken attributes, comments, script, doctypes): the LL(1) parser builds **exactly the same tree** and reports **exactly the same lexer and tree-builder errors** as `simple_driver`. There were 0 mismatches, so swapping the parser into `cli.py` changed no output, and all 115 existing tests still pass.
+On 40,000 random token sequences, the LL(1) parser built the same tree and reported the same lexer and tree-builder errors as the hand-written driver it replaced. The test suite repeats this check on every run.
 
-During fuzzing, a recovery bug showed up. With plain FOLLOW-set panic mode, `<div class=x<p>` skipped the `<p>`, because `TAG_OPEN` is not in FOLLOW(Attrs). The fix is the refinement in Aho et al. §4.4.5: pop instead of skip when any symbol lower on the stack can accept the token.
+The parser almost never reports a `syntax-error` of its own. The DFA lexer already turns every malformed tag into a lexer error plus a well-formed token stream, so the grammar's checks act as a second line of defence. Tests with hand-built token streams confirm that the parser reports such errors once and recovers (`test_own_syntax_error_*`).
 
-The LL(1) parser **never needed to report a syntax error of its own** on those 40,000 inputs. The DFA lexer already turns every malformed tag into a lexer error and a well-formed token stream, so the parser's own errors are a safety net. Tests with hand-built token streams show that it reports and recovers from errors correctly (`test_own_syntax_error_*`, `test_no_cascade_after_one_error`).
+Fuzzing found one recovery bug. With plain FOLLOW-set panic mode, `<div class=x<p>` skipped the `<p>`, because `TAG_OPEN` is not in FOLLOW(Attrs). The fix follows Aho et al. §4.4.5: pop the nonterminal instead of skipping the token whenever a symbol lower on the stack can accept the token.
 
 ## 3. Error detection (charts/3–5)
 
-There were 200 documents per kind. "Points at fault" means at least one reported error lies within 2 lines of the change or of the start tag of the affected element.
+There were 200 pages per kind.
 
-| Error kind | Detected (ours / html5lib) | Points at fault | Errors per fault |
-|---|---:|---:|---:|
-| none: valid docs (false positives) | 0% / 0% | – | – |
-| drop an end tag | 100% / 100% | **92%** / 50% | **1.0** / 4.5 |
-| stray end tag | 100% / 100% | 55% / **88%** | 11.0 / **5.0** |
-| unclosed start tag (`<div` with no `>`) | 100% / 100% | 100% / 100% | **1.8** / 6.8 |
-| mismatched end tag (`</div>` → `</span>`) | 100% / 100% | 100% / 100% | 12.0 / **6.1** |
-| duplicate attribute | 100% / 100% | 100% / 100% | 1.0 / 1.0 |
+| Error kind | Found by | Detected (ours / html5lib) | Points at fault | Errors per fault |
+|---|---|---:|---:|---:|
+| none: valid pages (false positives) | – | 0% / 0% | – | – |
+| drop an end tag | tree | 100% / 74% | 100% / 52% | 1.0 / 2.8 |
+| stray end tag | tree | 100% / 100% | 100% / 100% | 1.0 / 1.0 |
+| mismatched end tag | tree | 100% / 100% | 100% / 99% | 2.0 / 3.5 |
+| void end tag (`</br>`) | tree | 100% / 100% | 100% / 100% | 1.0 / 1.0 |
+| duplicate attribute | tree | 100% / 100% | 100% / 100% | 1.0 / 1.0 |
+| duplicate id | tree | 100% / 0% | 100% / 0% | 1.0 / 0 |
+| missing `>` | lexer | 100% / 100% | 100% / 100% | 1.8 / 2.8 |
+| unterminated attribute value | lexer | 100% / 100% | 100% / 0% | 6.0 / 2.0 |
+| bare `&` | lexer | 100% / 0% | 100% / 0% | 1.0 / 0 |
+| bare `<` | lexer | 100% / 100% | 100% / 100% | 1.0 / 1.0 |
+| unterminated comment | lexer | 100% / 100% | 100% / 0% | 7.0 / 2.0 |
 
 What this shows:
 
-1. **Both systems detect every injected error and produce no false positives.**
-2. **Missing end tags and unclosed start tags: our checker is more precise.** It reports exactly one `unclosed-element`, at the element's own start tag. html5lib reports the imbalance where it notices it, which is within 2 lines of the fault only half the time, and averages 4.5 errors per fault.
-3. **Stray and mismatched end tags: html5lib is better, and the cause is the tree builder's policy, not the parser.** When an end tag names an element further up the open-element stack, `TreeBuilder.on_end` closes everything above it. The real end tags of those elements then all become `stray-end-tag` errors, so one fault turns into about 11–12 errors, and the first message is often far from the fault. Example: `<div><strong><div><em>x</em></strong></div></strong></div>` gives 3 errors for a single wrong `</strong>`.
-   *Suggestion for the tree builder:* treat an end tag as stray when its name doesn't match the current element and a non-matching "block" element sits between it and the match. html5lib's "any other end tag" rule works this way. Alternatively, collapse consecutive stray end tags into one message.
-4. **Name-level faults are handled where they belong.** Mismatched names, duplicate attributes and ids, and void end tags are all 100% detected, by the tree builder. A context-free grammar can't compare the name in `</x>` with the name in `<x>`, so the grammar only describes nesting and passes names to the semantic checks.
+1. **Our checker found every injected error, pointed at it every time, and produced no false positives.**
+2. **html5lib's gaps reflect the HTML5 standard, not bugs.** HTML5 allows `</p>` and `</li>` to be omitted. html5lib reported none of the 25 dropped `</p>` tags or 27 dropped `</li>` tags, and every other dropped end tag. A bare `&` followed by a space is not a parse error in HTML5. Duplicate ids are a conformance rule, which a parser like html5lib does not check. Our checker applies the stricter rules of its supported subset.
+3. **Our checker is more precise for missing end tags.** It reports one `unclosed-element` at the element's own start tag. html5lib reports the imbalance later, where it notices it, and averages 2.8 errors per fault.
+4. **Unterminated quotes and comments cascade in our checker.** The lexer correctly reports the fault at its location. But the unclosed quote or comment swallows the rest of the page, so every element that was open there is also reported as unclosed (6–7 errors). html5lib reports the end-of-file error and stops (2 errors, both at the end of the page).
+5. **A wrong end tag whose name matches an element higher up also cascades.** `TreeBuilder.on_end` closes everything above the match and reports it as unclosed. When the element's real end tag arrives, it becomes a stray end tag. The mismatched-end-tag rows show this: 2.0 errors per fault. In hand-written pages with deep nesting it can be more. html5lib's "any other end tag" rule ignores such a tag when a block-level element sits in between, which keeps the damage local. Adopting that rule is the most useful next improvement to the tree builder.
 
 ## Threats to validity
 
-- The documents are synthetic, with one fault each. Real pages contain implied end tags (`<li>`, `<p>`), which html5lib handles by specification and our checker reports as unclosed elements.
-- The generator and injector in `bench/gen_docs.py` are stand-ins for the planned tooling. Results should be re-run with the final versions.
+- The pages are generated. They cover the supported subset but not the variety of real websites.
+- Each page has one injected fault. With several faults close together, the cascades in points 4 and 5 can overlap.
 - The figures come from one machine and are best-of-5 measurements. Absolute times vary between machines, but the ratios and slopes are what matter.

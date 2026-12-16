@@ -103,3 +103,34 @@ def test_to_json_5000_levels_indent_none():
     s = to_json(document, indent=None)
     assert isinstance(s, str)
     assert s.startswith('{"type": "document"')
+
+
+def _shape(d):
+    """(type, name or value, [children]) for comparing tree structure."""
+    return (d["type"], d.get("name", d.get("value", "")),
+            [_shape(c) for c in d.get("children", [])])
+
+
+def test_to_dict_keeps_siblings_in_order():
+    document, errors = check("<p>a</p><p>b</p><!-- c -->")
+    assert errors == []
+    assert _shape(to_dict(document)) == ("document", "", [
+        ("element", "p", [("text", "a", [])]),
+        ("element", "p", [("text", "b", [])]),
+        ("comment", " c ", []),
+    ])
+
+
+def test_to_dict_matches_the_tree_on_a_full_page():
+    from testgen import generate
+
+    document, errors = check(generate(300, 5))
+    assert errors == []
+
+    def walk(node):
+        name = node.name if node.kind == "element" else node.value
+        kind = node.kind
+        return (kind, name, [walk(c) for c in node.children])
+
+    assert _shape(to_dict(document)) == walk(document)
+    assert json.loads(to_json(document)) == to_dict(document)
