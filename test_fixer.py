@@ -101,3 +101,53 @@ TAG_CASES = [
 
 def test_tag_rules():
     run_cases(TAG_CASES)
+
+
+TEXT_CASES = [
+    ("if a < b", "if a &lt; b", [("stray-lt", "safe")]),
+    ("fish & chips", "fish &amp; chips", [("bad-charref", "safe")]),
+    ("a</>b", "ab", [("bad-end-tag", "safe")]),
+    ("<p>a</p x>", "<p>a</p>", [("bad-end-tag", "safe")]),
+    ("<div>\n</div\n<p>x</p>", "<div>\n</div>\n<p>x</p>", [("bad-end-tag", "guess")]),
+    ("a </ b c", "a &lt;/ b c", [("bad-end-tag", "guess")]),
+    ("a<!foo>b", "a<!--foo-->b", [("bogus-declaration", "safe")]),
+    ("a <!foo\n<p>x</p>", "a <!--foo-->\n<p>x</p>", [("bogus-declaration", "guess")]),
+    ("<!-- a -- b -->", "<!-- a - - b -->", [("bad-comment", "safe")]),
+    ("<p>a</p><!-- note \n<p>b</p>", "<p>a</p><!-- note -->\n<p>b</p>",
+     [("eof-in-comment", "guess")]),
+    ("<!-- n <p>b</p>", "<!-- n --><p>b</p>", [("eof-in-comment", "guess")]),
+    ('<p><img alt="x>\n</p>', '<p><img alt="x">\n</p>', [("unterminated-attr-value", "guess")]),
+    ("<p><img alt='x/>\n</p>", "<p><img alt='x'/>\n</p>", [("unterminated-attr-value", "guess")]),
+    ('<p><a href="x>text</a> <b class="y">bold</b></p>',
+     '<p><a href="x">text</a> <b class="y">bold</b></p>',
+     [("unterminated-attr-value", "guess")]),
+    ('<a href="x\n   class="b">t</a>', '<a href="x"\n   class="b">t</a>',
+     [("unterminated-attr-value", "guess")]),
+    ("<!DOCTYPE html5><p>a</p>", "<!DOCTYPE html><p>a</p>", [("bad-doctype", "guess")]),
+    ("<!DOCTYPE html\n<html></html>", "<!DOCTYPE html>\n<html></html>", None),
+    ("<!DOCTYPE html", "<!DOCTYPE html>", None),
+    ("<script>var a = 1;", "<script>var a = 1;</script>", [("eof-in-rawtext", "safe")]),
+    ("<div><style>p{}", "<div><style>p{}</style></div>", None),
+]
+
+
+def test_text_rules():
+    run_cases(TEXT_CASES)
+
+
+def test_legitimate_gt_in_a_value_is_left_alone():
+    src = '<p title="a > b">t</p>'
+    assert fix(src).source == src
+
+
+def test_broken_example():
+    with open("examples/broken.html", encoding="utf-8") as fh:
+        src = fh.read()
+    r = fix(src)
+    assert len(r.errors_before) == 8
+    assert r.remaining == []
+    assert '<p class="a">Duplicate attribute</p>' in r.source
+    assert 'id="main-2"' in r.source
+    assert "<br>\n" in r.source
+    assert 'alt="unterminated">' in r.source
+    assert r.source.endswith("</body>\n</html>\n")

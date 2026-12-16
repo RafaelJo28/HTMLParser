@@ -201,7 +201,7 @@ def rule(*kinds: str) -> Callable[[Rule], Rule]:
 def _prepare(ctx: Ctx) -> "tuple[Edit, CheckError] | None":
     """Whole-pass analysis that must run before the per-error rules."""
     _plan_renames(ctx)
-    return None
+    return _runaway_quote(ctx)
 
 
 def _collect(ctx: Ctx) -> list[tuple[Edit, CheckError]]:
@@ -458,3 +458,187 @@ def _bad_tag_name(ctx: Ctx, e: CheckError) -> Edit | None:
     if new == old:
         return None
     return Edit(start, end, new, GUESS, f"renamed tag {old} to {new}")
+
+
+# --------------------------------- rules: text, comments, declarations, quotes
+
+_RAW_NAMES = ("script", "style")
+
+
+@rule("stray-lt")
+def _stray_lt(ctx: Ctx, e: CheckError) -> Edit | None:
+    at = ctx.at(e)
+    return Edit(at, at + 1, "&lt;", SAFE, "wrote < as &lt;")
+
+
+@rule("bad-charref")
+def _bad_charref(ctx: Ctx, e: CheckError) -> Edit | None:
+    at = ctx.at(e)
+    return Edit(at, at + 1, "&amp;", SAFE, "wrote & as &amp;")
+
+
+def _crosses(text: str, start: int, end: int) -> bool:
+    """Does text[start:end] run over a line break or into another tag?"""
+    return "\n" in text[start:end] or "<" in text[start:end]
+
+
+@rule("bad-end-tag")
+def _bad_end_tag(ctx: Ctx, e: CheckError) -> Edit | None:
+    s, n, start = ctx.text, ctx.n, ctx.at(e)
+    k = start + 2
+    if k < n and s[k].isascii() and s[k].isalpha():
+        while k < n and s[k] not in _WS + "/>":
+            k += 1
+        name = s[start + 2:k]
+        j = s.find(">", k)
+        if j != -1 and not _crosses(s, k, j):
+            return Edit(k, j + 1, ">", SAFE, f"removed the extra text in </{name}>")
+        return Edit(k, k, ">", GUESS, f"closed </{name} with >", swallow=True)
+    j = s.find(">", k)
+    if j != -1 and not _crosses(s, k, j):
+        return Edit(start, j + 1, "", SAFE, f"removed {s[start:j + 1]}")
+    return Edit(start, start + 1, "&lt;", GUESS, "wrote </ as &lt;/", swallow=True)
+
+
+@rule("bogus-declaration")
+def _bogus_declaration(ctx: Ctx, e: CheckError) -> Edit | None:
+    s, start = ctx.text, ctx.at(e)
+    j = s.find(">", start + 2)
+    if j != -1 and not _crosses(s, start + 2, j):
+        return Edit(start, j + 1, f"<!--{s[start + 2:j]}-->", SAFE,
+                    f"rewrote {s[start:j + 1]} as a comment")
+    end = ctx.line_end(start)
+    return Edit(start, end, f"<!--{s[start + 2:end]}-->", GUESS,
+                "rewrote the declaration as a comment ending on its line", swallow=True)
+
+
+@rule("bad-comment")
+def _bad_comment(ctx: Ctx, e: CheckError) -> Edit | None:
+    s, start = ctx.text, ctx.at(e) + 4
+    end = s.find("-->", start)
+    if end == -1:
+        return None
+    body = s[start:end]
+    while "--" in body:
+        body = body.replace("--", "- -")
+    return Edit(start, end, body, SAFE, "split -- inside the comment")
+
+
+@rule("eof-in-comment")
+def _eof_in_comment(ctx: Ctx, e: CheckError) -> Edit | None:
+    start = ctx.at(e) + 4
+    end = ctx.line_end(start)
+    lt = ctx.text.find("<", start, end)
+    at = end if lt == -1 else lt
+    return Edit(at, at, "-->", GUESS, "closed the comment with -->", swallow=True)
+
+
+def _owning_tag(ctx: Ctx, offset: int) -> Token | None:
+    """The start tag token that the attribute at `offset` belongs to."""
+    i = ctx.token_before(offset)
+    while i is not None and i >= 0:
+        if ctx.tokens[i].type in (_T.TAG_OPEN, _T.VOID_OPEN):
+            return ctx.tokens[i]
+        i -= 1
+    return None
+
+
+def _close_quote(ctx: Ctx, quote_at: int, limit: int) -> Edit:
+    """Close the quote opened at `quote_at`, somewhere before `limit`.
+
+    Before the first ">" on that line if there is one (before "/>" on a void
+    element), otherwise at the end of the line.
+    """
+    s = ctx.text
+    end = min(ctx.line_end(quote_at), limit)
+    gt = s.find(">", quote_at + 1, end)
+    at = end
+    if gt != -1:
+        at = gt
+        tag = _owning_tag(ctx, quote_at)
+        if s[gt - 1] == "/" and gt - 1 > quote_at and tag is not None \
+                and tag.type is _T.VOID_OPEN:
+            at = gt - 1
+    return Edit(at, at, s[quote_at], GUESS, f"closed the quote with {s[quote_at]}",
+                kind="unterminated-attr-value", swallow=True)
+
+
+@rule("unterminated-attr-value")
+def _unterminated_attr_value(ctx: Ctx, e: CheckError) -> Edit | None:
+    return _close_quote(ctx, ctx.at(e), ctx.n)
+
+
+_IN_TAG_KINDS = frozenset({
+    "missing-space", "bad-attr-name", "bad-attr-value", "missing-attr-value",
+    "stray-slash", "missing-gt", "eof-in-tag", "duplicate-attribute",
+})
+
+
+def _runaway_quote(ctx: Ctx) -> "tuple[Edit, CheckError] | None":
+    """Find an unclosed quote that happens to be closed by a later quote.
+
+    <a href="x>text</a> <b class="y">: the lexer reports no unterminated value
+    here, because the value simply runs to the next quote. What gives it away
+    is a quoted value that contains ">" or a line break in a tag that has
+    attribute errors after that value.
+    """
+    toks = ctx.tokens
+    error_at = sorted((ctx.at(e), k) for k, e in enumerate(ctx.errors)
+                      if e.kind in _IN_TAG_KINDS)
+    if not error_at:
+        return None
+    for i, tok in enumerate(toks):
+        if tok.type is not _T.ATTR_VALUE:
+            continue
+        start, end = ctx.token_span(i)
+        if ctx.text[start] not in "\"'" or not (">" in tok.value or "\n" in tok.value):
+            continue
+        j = i + 1  # end of this tag
+        while toks[j].type in (_T.ATTR_NAME, _T.EQ, _T.ATTR_VALUE):
+            j += 1
+        tag_end = ctx.token_span(j)[1] if toks[j].type in (_T.TAG_END, _T.SELF_CLOSE) \
+            else ctx.starts[j]
+        k = bisect.bisect_left(error_at, (end, -1))
+        if k < len(error_at) and error_at[k][0] <= tag_end:
+            edit = _close_quote(ctx, start, end - 1)
+            anchor = CheckError(tok.line, tok.col, "unterminated-attr-value", "")
+            return edit, anchor
+    return None
+
+
+@rule("bad-doctype")
+def _bad_doctype(ctx: Ctx, e: CheckError) -> Edit | None:
+    s, start = ctx.text, ctx.at(e)
+    j = s.find(">", start + 9)
+    if j == -1:
+        return None  # eof-in-doctype closes it first
+    stop = j + 1
+    cross = re.search(r"[\n<]", s[start + 2:j])
+    if cross:
+        stop = start + 2 + cross.start()
+        if s[stop - 1:stop] == "\r":
+            stop -= 1
+    return Edit(start, stop, "<!DOCTYPE html>", GUESS,
+                f"replaced {s[start:stop]} with <!DOCTYPE html>", swallow=bool(cross))
+
+
+@rule("eof-in-doctype")
+def _eof_in_doctype(ctx: Ctx, e: CheckError) -> Edit | None:
+    start = ctx.at(e)
+    end = ctx.line_end(start)
+    lt = ctx.text.find("<", start + 2, end)
+    at = end if lt == -1 else lt
+    return Edit(at, at, ">", SAFE if at == ctx.n else GUESS, "closed the DOCTYPE with >",
+                swallow=True)
+
+
+@rule("eof-in-rawtext")
+def _eof_in_rawtext(ctx: Ctx, e: CheckError) -> Edit | None:
+    i = ctx.token_before(ctx.at(e))
+    while i is not None and i >= 0:
+        tok = ctx.tokens[i]
+        if tok.type is _T.TAG_OPEN and tok.value in _RAW_NAMES:
+            return Edit(ctx.n, ctx.n, f"</{tok.value}>", SAFE,
+                        f"inserted </{tok.value}>", swallow=True)
+        i -= 1
+    return None
