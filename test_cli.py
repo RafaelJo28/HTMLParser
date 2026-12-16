@@ -10,7 +10,7 @@ from pathlib import Path
 
 def run_cli(tmp_path: Path, filename: str, args: list[str], content: str):
     file_path = tmp_path / filename
-    file_path.write_text(content, encoding="utf-8")
+    file_path.write_bytes(content.encode("utf-8"))
     return subprocess.run(
         [sys.executable, "cli.py", str(file_path)] + args,
         capture_output=True,
@@ -56,3 +56,54 @@ def test_missing_file(tmp_path):
         cwd=str(Path(__file__).resolve().parent),
     )
     assert result.returncode == 2
+
+
+# ---------------------------------------------------------------- --fix
+
+
+def test_fix_prints_corrected_html_and_a_report(tmp_path):
+    result = run_cli(tmp_path, "bad.html", ["--fix"], "<br></br>\n<p>a\n")
+    assert result.returncode == 1
+    assert result.stdout == "<br>\n<p>a</p>\n"
+    file_path = str(tmp_path / "bad.html")
+    lines = result.stderr.splitlines()
+    assert f"{file_path}:1:5: fixed (safe) void-end-tag: removed </br>" in lines
+    assert lines[-1] == "2 error(s) found, 2 edit(s) made (2 safe, 0 guess), 0 error(s) left"
+
+
+def test_fix_on_a_clean_file_prints_it_unchanged(tmp_path):
+    result = run_cli(tmp_path, "ok.html", ["--fix"], "<p>hi</p>\n")
+    assert result.returncode == 0
+    assert result.stdout == "<p>hi</p>\n"
+    assert "no errors" in result.stderr
+
+
+def test_fix_output_file(tmp_path):
+    out = tmp_path / "fixed.html"
+    result = run_cli(tmp_path, "bad.html", ["--fix", "-o", str(out)], "<p>a\r\n")
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert out.read_bytes() == b"<p>a</p>\r\n"
+    assert (tmp_path / "bad.html").read_bytes() == b"<p>a\r\n"
+
+
+def test_fix_refuses_to_overwrite_the_input(tmp_path):
+    src = tmp_path / "bad.html"
+    other_spelling = str(tmp_path / "." / "bad.html")
+    result = run_cli(tmp_path, "bad.html", ["--fix", "-o", other_spelling], "<p>a")
+    assert result.returncode == 2
+    assert "input file" in result.stderr
+    assert src.read_text(encoding="utf-8") == "<p>a"
+
+
+def test_fix_diff(tmp_path):
+    result = run_cli(tmp_path, "bad.html", ["--fix", "--diff"], "<br></br>\n")
+    assert result.returncode == 1
+    assert result.stdout.startswith("--- ")
+    assert "-<br></br>" in result.stdout and "+<br>" in result.stdout
+
+
+def test_fix_option_conflicts(tmp_path):
+    for args in (["-o", "x.html"], ["--diff"], ["--fix", "--tree"], ["--fix", "--json"]):
+        result = run_cli(tmp_path, "bad.html", args, "<p>a")
+        assert result.returncode == 2, args
