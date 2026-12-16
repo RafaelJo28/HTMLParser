@@ -8,12 +8,7 @@ import sys
 from output import format_tree, to_json
 from tree import CheckError
 
-# Stand-in for the LL(1) parser; to be swapped for the real parser later.
-CHECK = None  # type: ignore[assignment]
-
-from simple_driver import check  # noqa: E402
-
-CHECK = check
+from ll1_parser import check as CHECK  # LL(1) parser (replaces simple_driver)
 
 
 def _build_parser() -> argparse.ArgumentParser:

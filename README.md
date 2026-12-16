@@ -57,14 +57,44 @@ python lexer.py page.html
 - Error reporting for malformed markup, unclosed elements, stray end tags,
   duplicate attributes, and duplicate non-empty IDs
 
-This project currently uses `simple_driver.py` as a stand-in for the planned
-LL(1) parser. As a result, its behavior is limited to the implemented subset
-and should not be treated as full HTML5 parsing or validation.
+The checker covers the implemented subset only and should not be treated as
+full HTML5 parsing or validation.
+
+## LL(1) parser
+
+`cli.py` checks files with the table-driven LL(1) parser in `ll1_parser.py`.
+The grammar, FIRST/FOLLOW sets and parse table are computed in `grammar.py`,
+and the parse table is checked for LL(1) conflicts on import.
+
+```console
+python grammar.py                          # productions, FIRST/FOLLOW, parse table
+python ll1_parser.py page.html --trace     # every parser step: stack, lookahead, action
+python ll1_parser.py page.html --parse-tree
+```
+
+Errors are reported at three levels. The lexer reports malformed characters
+and tags. The parser reports token orders the grammar does not allow, using
+panic-mode recovery on FIRST/FOLLOW sets. The tree builder reports unclosed
+elements, stray and void end tags, and duplicate attributes and ids.
+
+## Benchmarks
+
+```console
+pip install -r bench/requirements.txt
+python bench/run_bench.py && python bench/make_charts.py
+```
+
+This compares the checker with html5lib for speed and error detection. The
+results and charts go to `bench/results/` and `bench/charts/`, and the analysis
+is in `bench/RESULTS.md`.
 
 ## Project files
 
 - `lexer.py` — DFA-based tokenizer and lexer diagnostics
-- `simple_driver.py` — connects lexer tokens to the tree builder
+- `grammar.py` — LL(1) grammar, FIRST/FOLLOW sets, parse table and conflict check
+- `ll1_parser.py` — stack parser with panic-mode recovery and trace mode; drives the tree builder
+- `simple_driver.py` — the earlier hand-written driver, kept as a test and benchmark baseline
+- `bench/` — html5lib benchmarks, charts and results analysis
 - `tree.py` — document nodes and structural checks
 - `output.py` — formatted tree and JSON serialization
 - `cli.py` — command-line interface

@@ -1,0 +1,144 @@
+{
+  "meta": {
+    "python": "3.13.18",
+    "html5lib": "1.1",
+    "platform": "Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39",
+    "repeats": 5,
+    "docs_per_kind": 200,
+    "near_lines": 2
+  },
+  "timing": [
+    {
+      "elements": 100,
+      "bytes": 7026,
+      "tokens": 905,
+      "lex_s": 0.0011569309999686084,
+      "parse_build_s": 0.0013708420000284605,
+      "ours_total_s": 0.002592725999988943,
+      "simple_driver_s": 0.0014825009999981376,
+      "html5lib_s": 0.0020825880000074903
+    },
+    {
+      "elements": 300,
+      "bytes": 21315,
+      "tokens": 2612,
+      "lex_s": 0.003395382000007885,
+      "parse_build_s": 0.003951379000000088,
+      "ours_total_s": 0.007472274000008383,
+      "simple_driver_s": 0.00424049800000148,
+      "html5lib_s": 0.006236826000019846
+    },
+    {
+      "elements": 1000,
+      "bytes": 70856,
+      "tokens": 8656,
+      "lex_s": 0.011326743999973132,
+      "parse_build_s": 0.013460472000019763,
+      "ours_total_s": 0.025515978000044015,
+      "simple_driver_s": 0.014521072999968965,
+      "html5lib_s": 0.01989307500002724
+    },
+    {
+      "elements": 3000,
+      "bytes": 217197,
+      "tokens": 26006,
+      "lex_s": 0.03641263000002937,
+      "parse_build_s": 0.04145910799996955,
+      "ours_total_s": 0.07743189699999675,
+      "simple_driver_s": 0.04841374500000484,
+      "html5lib_s": 0.05843567400000893
+    },
+    {
+      "elements": 10000,
+      "bytes": 721373,
+      "tokens": 86054,
+      "lex_s": 0.12249072899999192,
+      "parse_build_s": 0.13880780399995274,
+      "ours_total_s": 0.26529959399999825,
+      "simple_driver_s": 0.16086573699999462,
+      "html5lib_s": 0.1979631390000236
+    },
+    {
+      "elements": 30000,
+      "bytes": 2181503,
+      "tokens": 258135,
+      "lex_s": 0.37222661699996706,
+      "parse_build_s": 0.42234206799997764,
+      "ours_total_s": 0.7917374599999789,
+      "simple_driver_s": 0.48044446999995216,
+      "html5lib_s": 0.5919237330000442
+    },
+    {
+      "elements": 60000,
+      "bytes": 4370374,
+      "tokens": 515767,
+      "lex_s": 0.7395920149999711,
+      "parse_build_s": 0.829143375000001,
+      "ours_total_s": 1.5883279380000204,
+      "simple_driver_s": 0.9819451179999987,
+      "html5lib_s": 1.1936663280000062
+    }
+  ],
+  "detection": [
+    {
+      "kind": "valid (false positives)",
+      "detected_ours": 0.0,
+      "detected_html5lib": 0.0,
+      "near_ours": null,
+      "near_html5lib": null,
+      "errors_per_doc_ours": null,
+      "errors_per_doc_html5lib": null,
+      "n": 200
+    },
+    {
+      "kind": "drop_end_tag",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 0.925,
+      "near_html5lib": 0.495,
+      "errors_per_doc_ours": 1.0,
+      "errors_per_doc_html5lib": 4.49,
+      "n": 200
+    },
+    {
+      "kind": "stray_end_tag",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 0.55,
+      "near_html5lib": 0.885,
+      "errors_per_doc_ours": 11.03,
+      "errors_per_doc_html5lib": 5.05,
+      "n": 200
+    },
+    {
+      "kind": "unclosed_start",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 1.0,
+      "near_html5lib": 1.0,
+      "errors_per_doc_ours": 1.835,
+      "errors_per_doc_html5lib": 6.825,
+      "n": 200
+    },
+    {
+      "kind": "mismatched_end",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 1.0,
+      "near_html5lib": 1.0,
+      "errors_per_doc_ours": 12.0,
+      "errors_per_doc_html5lib": 6.095,
+      "n": 200
+    },
+    {
+      "kind": "duplicate_attr",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 1.0,
+      "near_html5lib": 1.0,
+      "errors_per_doc_ours": 1.0,
+      "errors_per_doc_html5lib": 1.0,
+      "n": 200
+    }
+  ]
+}

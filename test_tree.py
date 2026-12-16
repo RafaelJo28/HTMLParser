@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from simple_driver import check
+from ll1_parser import check
 from tree import Attr, CheckError, TreeBuilder
 
 
