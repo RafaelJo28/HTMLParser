@@ -140,6 +140,12 @@ def test_legitimate_gt_in_a_value_is_left_alone():
     assert fix(src).source == src
 
 
+def test_gt_in_a_value_is_not_a_runaway_quote_when_only_the_tree_complains():
+    r = fix('<p title="1 > 0" class="a" class="b">t</p>')
+    assert r.source == '<p title="1 > 0" class="a">t</p>'
+    assert labels(r) == [("duplicate-attribute", "safe")]
+
+
 def test_broken_example():
     with open("examples/broken.html", encoding="utf-8") as fh:
         src = fh.read()
@@ -151,3 +157,92 @@ def test_broken_example():
     assert "<br>\n" in r.source
     assert 'alt="unterminated">' in r.source
     assert r.source.endswith("</body>\n</html>\n")
+
+
+# ---------------------------------------------------------------- properties
+
+import random
+
+from testgen import KINDS, generate, inject
+
+SEEDS = range(5)
+
+
+def injected():
+    for seed in SEEDS:
+        page = generate(120, seed)
+        for kind in KINDS:
+            bad, _ = inject(page, kind, seed)
+            yield kind, page, bad
+
+
+def test_injected_faults_fix_clean():
+    for kind, _, bad in injected():
+        r = fix(bad)
+        assert r.remaining == [], kind
+        assert check(r.source)[1] == [], kind
+
+
+EXACT = ["void-end-tag", "stray-end-tag", "duplicate-attribute",
+         "unterminated-attr-value", "unterminated-comment"]
+
+
+def test_round_trip_restores_the_page_for_reversible_kinds():
+    for kind, page, bad in injected():
+        if kind in EXACT:
+            assert fix(bad).source == page, kind
+
+
+def test_fixing_twice_changes_nothing_more():
+    for _, _, bad in injected():
+        once = fix(bad).source
+        assert fix(once).fixes == []
+
+
+def shape(node):
+    return [(c.name, sorted(a.name for a in c.attrs), shape(c))
+            for c in node.children if c.kind == "element"]
+
+
+def test_safe_fixes_keep_the_tree_the_checker_built():
+    skip = {"stray-lt", "bad-charref", "bad-comment", "bogus-declaration"}
+    count = 0
+    for src, _, expected_labels in TREE_CASES + TAG_CASES + TEXT_CASES:
+        if not expected_labels or any(c != "safe" or k in skip for k, c in expected_labels):
+            continue
+        assert shape(check(src)[0]) == shape(check(fix(src).source)[0]), src
+        count += 1
+    assert count >= 15
+
+
+def test_lines_without_a_fix_are_untouched():
+    with open("examples/broken.html", encoding="utf-8") as fh:
+        src = fh.read()
+    r = fix(src)
+    before, after = src.split("\n"), r.source.split("\n")
+    assert len(before) == len(after)
+    changed = {i + 1 for i, (a, b) in enumerate(zip(before, after)) if a != b}
+    assert changed == {5, 7, 8, 9}
+
+
+def test_script_and_comment_content_is_never_edited():
+    head = '<script>if (a<b && c) { x="</p>" }</script><!-- a & b < c -->'
+    r = fix(head + "<p>t")
+    assert r.source == head + "<p>t</p>"
+
+
+FRAGMENTS = [
+    "<div>", "</div>", "<p>", "</p>", "<br>", "</br>", '<a href="x">', '<a href="x>',
+    "<img alt='y", "</", "<", "&", "&amp;", "<!--", "-->", "<!x>", "<script>",
+    "</script>", "text ", "\n", "=", '"', "/", ">", "<p id=a>",
+    "<p id=a class=b class=c>", "<!DOCTYPE html>", "<!DOCTYPE x>",
+]
+
+
+def test_fuzz_terminates_and_cleans():
+    rnd = random.Random(7)
+    for _ in range(1500):
+        src = "".join(rnd.choice(FRAGMENTS) for _ in range(rnd.randint(1, 25)))
+        r = fix(src)
+        assert r.passes < 50, src
+        assert {e.kind for e in r.remaining} <= {"syntax-error"}, (src, r.source, r.remaining)

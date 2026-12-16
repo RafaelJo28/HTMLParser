@@ -570,7 +570,7 @@ def _unterminated_attr_value(ctx: Ctx, e: CheckError) -> Edit | None:
 
 _IN_TAG_KINDS = frozenset({
     "missing-space", "bad-attr-name", "bad-attr-value", "missing-attr-value",
-    "stray-slash", "missing-gt", "eof-in-tag", "duplicate-attribute",
+    "stray-slash", "missing-gt", "eof-in-tag",
 })
 
 
@@ -580,7 +580,8 @@ def _runaway_quote(ctx: Ctx) -> "tuple[Edit, CheckError] | None":
     <a href="x>text</a> <b class="y">: the lexer reports no unterminated value
     here, because the value simply runs to the next quote. What gives it away
     is a quoted value that contains ">" or a line break in a tag that has
-    attribute errors after that value.
+    malformed attributes after that value (lexer errors; a duplicate attribute
+    alone says nothing about quotes).
     """
     toks = ctx.tokens
     error_at = sorted((ctx.at(e), k) for k, e in enumerate(ctx.errors)
