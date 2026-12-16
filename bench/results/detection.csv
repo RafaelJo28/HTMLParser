@@ -1,0 +1,7 @@
+kind,detected_ours,detected_html5lib,near_ours,near_html5lib,errors_per_doc_ours,errors_per_doc_html5lib,n
+valid (false positives),0.0,0.0,,,,,200
+drop_end_tag,1.0,1.0,0.925,0.495,1.0,4.49,200
+stray_end_tag,1.0,1.0,0.55,0.885,11.03,5.05,200
+unclosed_start,1.0,1.0,1.0,1.0,1.835,6.825,200
+mismatched_end,1.0,1.0,1.0,1.0,12.0,6.095,200
+duplicate_attr,1.0,1.0,1.0,1.0,1.0,1.0,200

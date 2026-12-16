@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from output import format_tree, to_dict, to_json
-from simple_driver import check
+from ll1_parser import check
 
 
 def test_to_dict_and_to_json_small():
