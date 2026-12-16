@@ -10,15 +10,18 @@ from tree import Node
 
 def to_dict(node: Node) -> dict:
     # Iterative post-order traversal (no recursion).
-    stack: list[list] = [[node, [], False]]  # [node, child_dicts, processed]
+    # Each frame keeps the child list of its parent, so a finished node is
+    # attached to its parent and not to the sibling that happens to be on
+    # top of the stack.
+    stack: list[list] = [[node, [], False, None]]  # [node, child_dicts, processed, parent_dicts]
     result: dict | None = None
     while stack:
         frame = stack[-1]
-        cur, child_dicts, processed = frame
+        cur, child_dicts, processed, parent_dicts = frame
         if not processed:
             frame[2] = True
             for child in reversed(cur.children):
-                stack.append([child, [], False])
+                stack.append([child, [], False, child_dicts])
         else:
             stack.pop()
             if cur.kind == "document":
@@ -39,8 +42,8 @@ def to_dict(node: Node) -> dict:
                     "line": cur.line,
                     "col": cur.col,
                 }
-            if stack:
-                stack[-1][1].append(d)
+            if parent_dicts is not None:
+                parent_dicts.append(d)
             else:
                 result = d
     assert result is not None

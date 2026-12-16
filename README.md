@@ -19,6 +19,9 @@ Check an HTML file and print its tree:
 python cli.py page.html --tree
 ```
 
+Try it on the samples: `python cli.py examples/valid.html --tree` and
+`python cli.py examples/broken.html`. See `docs/MANUAL.md` for the full manual.
+
 Print the tree as JSON:
 
 ```console
@@ -77,6 +80,20 @@ and tags. The parser reports token orders the grammar does not allow, using
 panic-mode recovery on FIRST/FOLLOW sets. The tree builder reports unclosed
 elements, stray and void end tags, and duplicate attributes and ids.
 
+## Test data generator and error injector
+
+```console
+python testgen.py generate --elements 300 --seed 1 -o page.html
+python testgen.py inject page.html --kind stray-end-tag -o bad.html
+python testgen.py corpus out/ --docs 20
+python testgen.py kinds
+```
+
+`generate` writes valid pages; the same seed gives the same page. `inject`
+plants one of 11 error kinds and reports where it is and which diagnostic to
+expect. `corpus` writes a folder of valid and broken pages with a
+`manifest.json` of the expected diagnostics.
+
 ## Benchmarks
 
 ```console
@@ -94,7 +111,10 @@ is in `bench/RESULTS.md`.
 - `grammar.py` — LL(1) grammar, FIRST/FOLLOW sets, parse table and conflict check
 - `ll1_parser.py` — stack parser with panic-mode recovery and trace mode; drives the tree builder
 - `simple_driver.py` — the earlier hand-written driver, kept as a test and benchmark baseline
+- `testgen.py` — test data generator and error injector
 - `bench/` — html5lib benchmarks, charts and results analysis
+- `docs/MANUAL.md` — program manual with screenshots (`docs/make_screenshots.py` regenerates them)
+- `examples/` — a valid and a broken sample page
 - `tree.py` — document nodes and structural checks
 - `output.py` — formatted tree and JSON serialization
 - `cli.py` — command-line interface

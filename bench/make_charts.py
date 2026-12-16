@@ -30,7 +30,7 @@ def save(fig, ax, name, title, grid="y"):
 
 
 def grouped(rows, ko, kh, name, title, ylabel, pct=True, ymax=None):
-    fig, ax = plt.subplots(figsize=(7.5, 4))
+    fig, ax = plt.subplots(figsize=(11, 4.4))
     x = range(len(rows))
     w = 0.38
     scale = 100 if pct else 1
@@ -42,10 +42,11 @@ def grouped(rows, ko, kh, name, title, ylabel, pct=True, ymax=None):
             ax.text(b.get_x() + b.get_width() / 2, v + (ymax or 100) * 0.015,
                     f"{v:.0f}%" if pct else f"{v:.1f}", ha="center", color=INK, fontsize=8)
     ax.set_xticks(list(x))
-    ax.set_xticklabels([r["kind"].replace("_", " ") for r in rows], fontsize=9)
+    ax.set_xticklabels([r["kind"].replace("-", " ") + f"\n({r['level']})" for r in rows],
+                       fontsize=8, rotation=35, ha="right", rotation_mode="anchor")
     ax.set_ylim(0, ymax or 112)
     ax.set_ylabel(ylabel)
-    ax.legend(frameon=False, loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.12))
+    ax.legend(frameon=False, loc="lower right", ncol=2, bbox_to_anchor=(1, 1.0))
     save(fig, ax, name, title)
 
 
@@ -86,7 +87,8 @@ def main():
     grouped(d, "detected_ours", "detected_html5lib", "3_detection.png",
             "Share of injected errors detected", f"% of {n} documents")
     grouped(d, "near_ours", "near_html5lib", "4_localisation.png",
-            f"Share where an error points within {R['meta']['near_lines']} lines of the fault",
+            "Share where an error points within "
+            f"{R['meta']['near_lines']} line{'s' if R['meta']['near_lines'] != 1 else ''} of the fault",
             f"% of {n} documents")
     top = max(max(r["errors_per_doc_ours"], r["errors_per_doc_html5lib"]) for r in d)
     grouped(d, "errors_per_doc_ours", "errors_per_doc_html5lib", "5_errors_per_fault.png",

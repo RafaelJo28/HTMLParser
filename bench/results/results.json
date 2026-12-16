@@ -5,83 +5,84 @@
     "platform": "Linux-6.18.44-fc-v2641-x86_64-with-glibc2.39",
     "repeats": 5,
     "docs_per_kind": 200,
-    "near_lines": 2
+    "near_lines": 1
   },
   "timing": [
     {
       "elements": 100,
-      "bytes": 7026,
-      "tokens": 905,
-      "lex_s": 0.0011569309999686084,
-      "parse_build_s": 0.0013708420000284605,
-      "ours_total_s": 0.002592725999988943,
-      "simple_driver_s": 0.0014825009999981376,
-      "html5lib_s": 0.0020825880000074903
+      "bytes": 6668,
+      "tokens": 939,
+      "lex_s": 0.0011991570000020602,
+      "parse_build_s": 0.0015336680000075376,
+      "ours_total_s": 0.0027413189999947463,
+      "simple_driver_s": 0.0015158180000014454,
+      "html5lib_s": 0.0026132819999986623
     },
     {
       "elements": 300,
-      "bytes": 21315,
-      "tokens": 2612,
-      "lex_s": 0.003395382000007885,
-      "parse_build_s": 0.003951379000000088,
-      "ours_total_s": 0.007472274000008383,
-      "simple_driver_s": 0.00424049800000148,
-      "html5lib_s": 0.006236826000019846
+      "bytes": 20131,
+      "tokens": 2938,
+      "lex_s": 0.003591019999987566,
+      "parse_build_s": 0.0047316559999899255,
+      "ours_total_s": 0.008274881000005507,
+      "simple_driver_s": 0.004573752999988301,
+      "html5lib_s": 0.0072430109999856995
     },
     {
       "elements": 1000,
-      "bytes": 70856,
-      "tokens": 8656,
-      "lex_s": 0.011326743999973132,
-      "parse_build_s": 0.013460472000019763,
-      "ours_total_s": 0.025515978000044015,
-      "simple_driver_s": 0.014521072999968965,
-      "html5lib_s": 0.01989307500002724
+      "bytes": 64486,
+      "tokens": 9022,
+      "lex_s": 0.011274986999978864,
+      "parse_build_s": 0.01447858200000951,
+      "ours_total_s": 0.026137648999991825,
+      "simple_driver_s": 0.014263840000012351,
+      "html5lib_s": 0.022362635000007458
     },
     {
       "elements": 3000,
-      "bytes": 217197,
-      "tokens": 26006,
-      "lex_s": 0.03641263000002937,
-      "parse_build_s": 0.04145910799996955,
-      "ours_total_s": 0.07743189699999675,
-      "simple_driver_s": 0.04841374500000484,
-      "html5lib_s": 0.05843567400000893
+      "bytes": 193764,
+      "tokens": 26810,
+      "lex_s": 0.034643450999993775,
+      "parse_build_s": 0.044910506999997324,
+      "ours_total_s": 0.08140785699998787,
+      "simple_driver_s": 0.04667133999998896,
+      "html5lib_s": 0.06747446500000365
     },
     {
       "elements": 10000,
-      "bytes": 721373,
-      "tokens": 86054,
-      "lex_s": 0.12249072899999192,
-      "parse_build_s": 0.13880780399995274,
-      "ours_total_s": 0.26529959399999825,
-      "simple_driver_s": 0.16086573699999462,
-      "html5lib_s": 0.1979631390000236
+      "bytes": 644708,
+      "tokens": 88617,
+      "lex_s": 0.11776819499999647,
+      "parse_build_s": 0.1488586539999801,
+      "ours_total_s": 0.268852604999978,
+      "simple_driver_s": 0.1620904079999832,
+      "html5lib_s": 0.22271587099999124
     },
     {
       "elements": 30000,
-      "bytes": 2181503,
-      "tokens": 258135,
-      "lex_s": 0.37222661699996706,
-      "parse_build_s": 0.42234206799997764,
-      "ours_total_s": 0.7917374599999789,
-      "simple_driver_s": 0.48044446999995216,
-      "html5lib_s": 0.5919237330000442
+      "bytes": 1969257,
+      "tokens": 271766,
+      "lex_s": 0.3648069510000198,
+      "parse_build_s": 0.44544424200000776,
+      "ours_total_s": 0.8139649769999835,
+      "simple_driver_s": 0.48262339900000484,
+      "html5lib_s": 0.6738141780000149
     },
     {
       "elements": 60000,
-      "bytes": 4370374,
-      "tokens": 515767,
-      "lex_s": 0.7395920149999711,
-      "parse_build_s": 0.829143375000001,
-      "ours_total_s": 1.5883279380000204,
-      "simple_driver_s": 0.9819451179999987,
-      "html5lib_s": 1.1936663280000062
+      "bytes": 3918193,
+      "tokens": 537591,
+      "lex_s": 0.7258838609999998,
+      "parse_build_s": 0.9085397990000104,
+      "ours_total_s": 1.6437396329999956,
+      "simple_driver_s": 0.9595345419999717,
+      "html5lib_s": 1.3569371639999872
     }
   ],
   "detection": [
     {
       "kind": "valid (false positives)",
+      "level": null,
       "detected_ours": 0.0,
       "detected_html5lib": 0.0,
       "near_ours": null,
@@ -91,53 +92,124 @@
       "n": 200
     },
     {
-      "kind": "drop_end_tag",
+      "kind": "drop-end-tag",
+      "level": "tree",
       "detected_ours": 1.0,
-      "detected_html5lib": 1.0,
-      "near_ours": 0.925,
-      "near_html5lib": 0.495,
-      "errors_per_doc_ours": 1.0,
-      "errors_per_doc_html5lib": 4.49,
-      "n": 200
-    },
-    {
-      "kind": "stray_end_tag",
-      "detected_ours": 1.0,
-      "detected_html5lib": 1.0,
-      "near_ours": 0.55,
-      "near_html5lib": 0.885,
-      "errors_per_doc_ours": 11.03,
-      "errors_per_doc_html5lib": 5.05,
-      "n": 200
-    },
-    {
-      "kind": "unclosed_start",
-      "detected_ours": 1.0,
-      "detected_html5lib": 1.0,
+      "detected_html5lib": 0.74,
       "near_ours": 1.0,
-      "near_html5lib": 1.0,
-      "errors_per_doc_ours": 1.835,
-      "errors_per_doc_html5lib": 6.825,
+      "near_html5lib": 0.52,
+      "errors_per_doc_ours": 1.015,
+      "errors_per_doc_html5lib": 2.805,
       "n": 200
     },
     {
-      "kind": "mismatched_end",
-      "detected_ours": 1.0,
-      "detected_html5lib": 1.0,
-      "near_ours": 1.0,
-      "near_html5lib": 1.0,
-      "errors_per_doc_ours": 12.0,
-      "errors_per_doc_html5lib": 6.095,
-      "n": 200
-    },
-    {
-      "kind": "duplicate_attr",
+      "kind": "stray-end-tag",
+      "level": "tree",
       "detected_ours": 1.0,
       "detected_html5lib": 1.0,
       "near_ours": 1.0,
       "near_html5lib": 1.0,
       "errors_per_doc_ours": 1.0,
       "errors_per_doc_html5lib": 1.0,
+      "n": 200
+    },
+    {
+      "kind": "mismatched-end-tag",
+      "level": "tree",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 1.0,
+      "near_html5lib": 0.985,
+      "errors_per_doc_ours": 2.02,
+      "errors_per_doc_html5lib": 3.525,
+      "n": 200
+    },
+    {
+      "kind": "void-end-tag",
+      "level": "tree",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 1.0,
+      "near_html5lib": 1.0,
+      "errors_per_doc_ours": 1.0,
+      "errors_per_doc_html5lib": 1.0,
+      "n": 200
+    },
+    {
+      "kind": "duplicate-attribute",
+      "level": "tree",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 1.0,
+      "near_html5lib": 1.0,
+      "errors_per_doc_ours": 1.0,
+      "errors_per_doc_html5lib": 1.0,
+      "n": 200
+    },
+    {
+      "kind": "duplicate-id",
+      "level": "tree",
+      "detected_ours": 1.0,
+      "detected_html5lib": 0.0,
+      "near_ours": 1.0,
+      "near_html5lib": 0.0,
+      "errors_per_doc_ours": 1.0,
+      "errors_per_doc_html5lib": 0.0,
+      "n": 200
+    },
+    {
+      "kind": "missing-gt",
+      "level": "lexer",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 1.0,
+      "near_html5lib": 1.0,
+      "errors_per_doc_ours": 1.815,
+      "errors_per_doc_html5lib": 2.815,
+      "n": 200
+    },
+    {
+      "kind": "unterminated-attr-value",
+      "level": "lexer",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 1.0,
+      "near_html5lib": 0.0,
+      "errors_per_doc_ours": 6.0,
+      "errors_per_doc_html5lib": 2.0,
+      "n": 200
+    },
+    {
+      "kind": "bad-charref",
+      "level": "lexer",
+      "detected_ours": 1.0,
+      "detected_html5lib": 0.0,
+      "near_ours": 1.0,
+      "near_html5lib": 0.0,
+      "errors_per_doc_ours": 1.035,
+      "errors_per_doc_html5lib": 0.0,
+      "n": 200
+    },
+    {
+      "kind": "stray-lt",
+      "level": "lexer",
+      "detected_ours": 1.0,
+      "detected_html5lib": 0.995,
+      "near_ours": 1.0,
+      "near_html5lib": 0.995,
+      "errors_per_doc_ours": 1.035,
+      "errors_per_doc_html5lib": 0.995,
+      "n": 200
+    },
+    {
+      "kind": "unterminated-comment",
+      "level": "lexer",
+      "detected_ours": 1.0,
+      "detected_html5lib": 1.0,
+      "near_ours": 1.0,
+      "near_html5lib": 0.0,
+      "errors_per_doc_ours": 6.955,
+      "errors_per_doc_html5lib": 1.99,
       "n": 200
     }
   ]

@@ -22,15 +22,15 @@ sys.path.insert(0, HERE)
 import html5lib  # noqa: E402
 
 import simple_driver  # noqa: E402
-from gen_docs import KINDS, generate, inject  # noqa: E402
 from lexer import tokenize  # noqa: E402
 from ll1_parser import LL1Parser, check  # noqa: E402
+from testgen import KINDS, generate, inject  # noqa: E402
 
 OUT = os.path.join(HERE, "results")
 SIZES = [100, 300, 1000, 3000, 10000, 30000, 60000]
 REPEATS = 5
 DOCS = 200
-NEAR = 2  # an error "points at" a fault if it is within this many lines of it
+NEAR = 1  # an error "points at" a fault if it is within this many lines of it
 
 
 def best_of(fn, k=REPEATS):
@@ -78,26 +78,27 @@ def timing():
 
 def detection():
     valid = [generate(200, seed=10_000 + s) for s in range(DOCS)]
-    rows = [dict(kind="valid (false positives)", detected_ours=sum(bool(check(v)[1]) for v in valid) / DOCS,
+    rows = [dict(kind="valid (false positives)", level=None, detected_ours=sum(bool(check(v)[1]) for v in valid) / DOCS,
                  detected_html5lib=sum(bool(h5_errors(v)) for v in valid) / DOCS,
                  near_ours=None, near_html5lib=None, errors_per_doc_ours=None,
                  errors_per_doc_html5lib=None, n=DOCS)]
     for kind in KINDS:
         d_o = d_h = n_o = n_h = c_o = c_h = 0
         for s, base in enumerate(valid):
-            bad, fault = inject(base, kind, seed=s)
+            bad, inj = inject(base, kind, seed=s)
+            fault = inj.fault_lines
             eo = [e.line for e in check(bad)[1]]
             eh = h5_errors(bad)
             d_o += bool(eo); d_h += bool(eh)
             c_o += len(eo); c_h += len(eh)
             n_o += any(abs(l - f) <= NEAR for l in eo for f in fault)
             n_h += any(abs(l - f) <= NEAR for l in eh for f in fault)
-        rows.append(dict(kind=kind, detected_ours=d_o / DOCS, detected_html5lib=d_h / DOCS,
+        rows.append(dict(kind=kind, level=KINDS[kind][2], detected_ours=d_o / DOCS, detected_html5lib=d_h / DOCS,
                          near_ours=n_o / DOCS, near_html5lib=n_h / DOCS,
                          errors_per_doc_ours=c_o / DOCS, errors_per_doc_html5lib=c_h / DOCS,
                          n=DOCS))
         r = rows[-1]
-        print(f"{kind:<16} detected {r['detected_ours']:5.0%} / {r['detected_html5lib']:5.0%}  "
+        print(f"{kind:<24} detected {r['detected_ours']:5.0%} / {r['detected_html5lib']:5.0%}  "
               f"points at fault {r['near_ours']:5.0%} / {r['near_html5lib']:5.0%}  "
               f"errors per doc {r['errors_per_doc_ours']:.2f} / {r['errors_per_doc_html5lib']:.2f}"
               "   (ours / html5lib)")
