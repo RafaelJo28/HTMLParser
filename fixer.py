@@ -199,7 +199,8 @@ def rule(*kinds: str) -> Callable[[Rule], Rule]:
 
 
 def _prepare(ctx: Ctx) -> "tuple[Edit, CheckError] | None":
-    """Hook for whole-pass analysis; rules for single errors are in RULES."""
+    """Whole-pass analysis that must run before the per-error rules."""
+    _plan_renames(ctx)
     return None
 
 
@@ -286,3 +287,100 @@ def fix(source: str, max_passes: int = 50) -> FixResult:
         ctx = Ctx(text)
     fixes.sort(key=lambda f: (f.line, f.col))
     return FixResult(text, fixes, first.errors, ctx.errors, passes)
+
+
+# --------------------------------------------------- rules: the tree builder
+
+
+def _left_over_blank(text: str, offset: int, floor: int = 0) -> int:
+    while offset > floor and text[offset - 1] in _WS:
+        offset -= 1
+    return offset
+
+
+def _plan_renames(ctx: Ctx) -> None:
+    """Pair a stray end tag with the open element it most likely meant to close.
+
+    <div><em>a</span> b</div>: </span> matches nothing, and <em>, the innermost
+    element open at that point, is itself never closed. One edit (rename the
+    end tag) answers both errors.
+    """
+    unclosed = {(e.line, e.col): e for e in ctx.errors if e.kind == "unclosed-element"}
+    for e in ctx.errors:
+        if e.kind != "stray-end-tag" or e.related is None:
+            continue
+        target = unclosed.get(e.related)
+        if target is None or e.related in ctx.closed_by_rename:
+            continue
+        if target.related is None or ctx.offset(*target.related) < ctx.at(e):
+            continue
+        i = ctx.token_at(*e.related)
+        if i is None:
+            continue
+        ctx.closed_by_rename.add(e.related)
+        ctx.renames[(e.line, e.col)] = ctx.tokens[i].value
+
+
+@rule("unclosed-element")
+def _unclosed_element(ctx: Ctx, e: CheckError) -> Edit | None:
+    i = ctx.token_at(e.line, e.col)
+    if i is None or e.related is None or (e.line, e.col) in ctx.closed_by_rename:
+        return None
+    name = ctx.tokens[i].value
+    at = _left_over_blank(ctx.text, ctx.offset(*e.related), ctx.token_span(i)[1])
+    return Edit(at, at, f"</{name}>", SAFE, f"inserted </{name}>")
+
+
+@rule("stray-end-tag")
+def _stray_end_tag(ctx: Ctx, e: CheckError) -> Edit | None:
+    i = ctx.token_at(e.line, e.col)
+    if i is None:
+        return None
+    start, end = ctx.token_span(i)
+    old = ctx.tokens[i].value
+    new = ctx.renames.get((e.line, e.col))
+    if new is not None:
+        return Edit(start + 2, start + 2 + len(old), new, GUESS,
+                    f"renamed </{old}> to </{new}>")
+    return Edit(start, end, "", SAFE, f"removed </{old}>")
+
+
+@rule("void-end-tag")
+def _void_end_tag(ctx: Ctx, e: CheckError) -> Edit | None:
+    i = ctx.token_at(e.line, e.col)
+    if i is None:
+        return None
+    start, end = ctx.token_span(i)
+    return Edit(start, end, "", SAFE, f"removed </{ctx.tokens[i].value}>")
+
+
+@rule("duplicate-attribute")
+def _duplicate_attribute(ctx: Ctx, e: CheckError) -> Edit | None:
+    i = ctx.token_at(e.line, e.col)
+    if i is None:
+        return None
+    toks, last = ctx.tokens, i
+    if toks[last + 1].type is _T.EQ:
+        last += 1
+        if toks[last + 1].type is _T.ATTR_VALUE:
+            last += 1
+    start, end = ctx.starts[i], ctx.token_span(last)[1]
+    return Edit(_left_over_blank(ctx.text, start), end, "", SAFE,
+                f"removed repeated {ctx.text[start:end]}")
+
+
+@rule("duplicate-id")
+def _duplicate_id(ctx: Ctx, e: CheckError) -> Edit | None:
+    i = ctx.token_at(e.line, e.col)
+    if i is None or ctx.tokens[i + 2].type is not _T.ATTR_VALUE:
+        return None
+    old = ctx.tokens[i + 2].value
+    used, k = ctx.ids(), 2
+    while f"{old}-{k}" in used:
+        k += 1
+    new = f"{old}-{k}"
+    used.add(new)
+    start = ctx.starts[i + 2]
+    if ctx.text[start] in "\"'":
+        start += 1
+    return Edit(start, start + len(old), new, GUESS, f'renamed id "{old}" to "{new}"')

@@ -40,3 +40,46 @@ def test_ctx_offsets_roundtrip_crlf_and_unicode():
     ctx = fixer.Ctx("é\r\n<p>x</p>")
     assert ctx.offset(2, 1) == 3
     assert ctx.pos(3) == (2, 1)
+
+
+# ---------------------------------------------------------------- rules
+
+
+def run_cases(cases):
+    for src, expected, expected_labels in cases:
+        r = fix(src)
+        assert r.remaining == [], (src, r.source, r.remaining)
+        assert check(r.source)[1] == [], (src, r.source)
+        if expected is not None:
+            assert r.source == expected, src
+        if expected_labels is not None:
+            assert labels(r) == expected_labels, src
+
+
+TREE_CASES = [
+    ("<div><p>text</div>", "<div><p>text</p></div>", [("unclosed-element", "safe")]),
+    ("<div>\n  <p>a\n</div>", "<div>\n  <p>a</p>\n</div>", [("unclosed-element", "safe")]),
+    ("<div><p><b>x</div>", "<div><p><b>x</b></p></div>", [("unclosed-element", "safe")] * 2),
+    ("<div>x", "<div>x</div>", [("unclosed-element", "safe")]),
+    ("<div>x\n", "<div>x</div>\n", [("unclosed-element", "safe")]),
+    ("<a>t</a></b>", "<a>t</a>", [("stray-end-tag", "safe")]),
+    ("<div><em>a</span> b</div>", "<div><em>a</em> b</div>", [("stray-end-tag", "guess")]),
+    ("<em><em>a</span></em>x", None, None),
+    ("<br></br>", "<br>", [("void-end-tag", "safe")]),
+    ('<a href="x" href="y">t</a>', '<a href="x">t</a>', [("duplicate-attribute", "safe")]),
+    ("<p a a=1 b>t</p>", "<p a b>t</p>", [("duplicate-attribute", "safe")]),
+    ('<p id="m">a</p><p id="m">b</p><p id="m">c</p>',
+     '<p id="m">a</p><p id="m-2">b</p><p id="m-3">c</p>', [("duplicate-id", "guess")] * 2),
+    ('<p id="m">a</p><p id="m-2">b</p><p id="m">c</p>',
+     '<p id="m">a</p><p id="m-2">b</p><p id="m-3">c</p>', [("duplicate-id", "guess")]),
+    ("<p id=m>a</p><p id=m>b</p>", "<p id=m>a</p><p id=m-2>b</p>", [("duplicate-id", "guess")]),
+]
+
+
+def test_tree_rules():
+    run_cases(TREE_CASES)
+
+
+def test_fix_positions_are_in_the_original_file():
+    r = fix('<br></br>\n<a href="x" href="y">t</a>')
+    assert [(f.line, f.col) for f in r.fixes] == [(1, 5), (2, 13)]
