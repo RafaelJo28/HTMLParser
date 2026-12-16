@@ -1,0 +1,288 @@
+"""Fixer for the HTML Parser and Checker: diagnostics turned into text edits.
+
+The checker already assumes a repair for every error so that it can keep
+going, but that repair only exists in its tree. fix() writes the repairs back:
+each diagnostic becomes one small edit on the source text, the edits are
+applied, and the checker runs again. This repeats until no errors are left.
+
+    result = fix(source)
+    result.source     corrected text
+    result.fixes      what was changed, with positions in the ORIGINAL text
+    result.remaining  errors the fixer has no rule for (normally empty)
+
+Two labels
+----------
+* safe   the edit writes down the repair the checker had already assumed, so
+         the corrected file has the same elements, attributes and nesting as
+         the tree the checker printed for the broken file.
+* guess  the checker's assumption is not usable as a fix (an unclosed quote
+         swallows the rest of the file) or there was none (a second element
+         with the same id), so the fixer chose. These deserve a look.
+
+Two rules for every edit
+------------------------
+* Content is never deleted to make an error go away. Only the faulty markup
+  itself may go: a stray end tag, a repeated attribute, one stray character.
+* A stray character between two names becomes a space, so <a b"c> keeps the
+  two attributes the checker saw.
+
+Why several passes
+------------------
+Some errors make the lexer lose the rest of the file (an unclosed quote, an
+unclosed comment, end of file inside a tag). Everything reported after such
+a point is a consequence, not a fault of its own. So a pass applies the
+edits that come before the first such error, plus the edit for that error,
+and the next pass diagnoses the rest again.
+"""
+
+from __future__ import annotations
+
+import bisect
+import re
+from dataclasses import dataclass
+from typing import Callable
+
+from lexer import Token, TokenType, tokenize
+from ll1_parser import LL1Parser
+from tree import CheckError
+
+SAFE = "safe"
+GUESS = "guess"
+
+_T = TokenType
+_WS = " \t\n\r\f"
+_PARSER = LL1Parser()
+
+
+@dataclass(frozen=True)
+class Edit:
+    """Replace text[start:end] with `text`. start == end is an insertion."""
+
+    start: int
+    end: int
+    text: str
+    confidence: str
+    description: str
+    kind: str | None = None  # reported kind, when it differs from the error's
+    swallow: bool = False  # the lexer lost the rest of the file at this error
+
+
+@dataclass
+class Fix:
+    line: int  # position of the error in the ORIGINAL text
+    col: int
+    kind: str
+    confidence: str
+    description: str
+
+    def __str__(self) -> str:
+        return f"{self.line}:{self.col}: fixed ({self.confidence}) {self.kind}: {self.description}"
+
+
+@dataclass
+class FixResult:
+    source: str
+    fixes: list[Fix]
+    errors_before: list[CheckError]
+    remaining: list[CheckError]
+    passes: int
+
+
+class Ctx:
+    """One pass: the current text, its tokens and its diagnostics."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.n = len(text)
+        # same convention as the lexer: a line break is "\n" only
+        self._line_starts = [0] + [m.end() for m in re.finditer("\n", text)]
+        self.tokens, lex_errors = tokenize(text)
+        self.errors: list[CheckError] = _PARSER.parse(self.tokens, lex_errors).errors
+        self.starts = [self.offset(t.line, t.col) for t in self.tokens]
+        self._index = {(t.line, t.col): i for i, t in enumerate(self.tokens)
+                       if t.type is not _T.EOF}
+        self.closed_by_rename: set[tuple[int, int]] = set()
+        self.renames: dict[tuple[int, int], str] = {}  # stray end tag -> new name
+        self._ids: set[str] | None = None
+
+    # -- positions ---------------------------------------------------------
+
+    def offset(self, line: int, col: int) -> int:
+        return self._line_starts[line - 1] + col - 1
+
+    def pos(self, offset: int) -> tuple[int, int]:
+        line = bisect.bisect_right(self._line_starts, offset)
+        return line, offset - self._line_starts[line - 1] + 1
+
+    def at(self, error: CheckError) -> int:
+        return self.offset(error.line, error.col)
+
+    def line_end(self, offset: int) -> int:
+        """Offset of the end of the line `offset` is on (before "\\r\\n" or "\\n")."""
+        j = self.text.find("\n", offset)
+        if j == -1:
+            return self.n
+        return j - 1 if j > offset and self.text[j - 1] == "\r" else j
+
+    # -- tokens ------------------------------------------------------------
+
+    def token_at(self, line: int, col: int) -> int | None:
+        return self._index.get((line, col))
+
+    def token_before(self, offset: int) -> int | None:
+        """Index of the last token that starts before `offset`."""
+        i = bisect.bisect_left(self.starts, offset) - 1
+        return i if i >= 0 else None
+
+    def token_span(self, i: int) -> tuple[int, int]:
+        """[start, end) of token i in the text, following the lexer's rules."""
+        tok, start, s, n = self.tokens[i], self.starts[i], self.text, self.n
+        T = tok.type
+        if T is _T.TEXT or T is _T.RAWTEXT or T is _T.ATTR_NAME:
+            return start, start + len(tok.value)
+        if T is _T.TAG_OPEN or T is _T.VOID_OPEN:
+            return start, start + 1 + len(tok.value)
+        if T is _T.EQ or T is _T.TAG_END:
+            return start, start + 1
+        if T is _T.SELF_CLOSE:
+            return start, start + 2
+        if T is _T.ATTR_VALUE:
+            if start < n and s[start] in "\"'":
+                end = start + 1 + len(tok.value)
+                return start, end + 1 if end < n and s[end] == s[start] else end
+            return start, start + len(tok.value)
+        if T is _T.END_TAG:
+            k = start + 2 + len(tok.value)
+            while k < n and s[k] in _WS:
+                k += 1
+            if k < n and s[k] == ">":
+                return start, k + 1
+            j = s.find(">", k)
+            return start, n if j == -1 else j + 1
+        if T is _T.COMMENT:
+            if s.startswith("<!--", start):
+                j = s.find("-->", start + 4)
+                return start, n if j == -1 else j + 3
+            j = s.find(">", start + 2)
+            return start, n if j == -1 else j + 1
+        if T is _T.DOCTYPE:
+            j = s.find(">", start + 9)
+            return start, n if j == -1 else j + 1
+        return start, start  # EOF
+
+    def ids(self) -> set[str]:
+        """Every id value in the document (and the new ones handed out this pass)."""
+        if self._ids is None:
+            toks = self.tokens
+            self._ids = {
+                toks[i + 2].value
+                for i in range(len(toks) - 2)
+                if toks[i].type is _T.ATTR_NAME and toks[i].value == "id"
+                and toks[i + 1].type is _T.EQ and toks[i + 2].type is _T.ATTR_VALUE
+            }
+        return self._ids
+
+
+Rule = Callable[[Ctx, CheckError], "Edit | None"]
+RULES: dict[str, Rule] = {}
+
+
+def rule(*kinds: str) -> Callable[[Rule], Rule]:
+    def register(fn: Rule) -> Rule:
+        for kind in kinds:
+            RULES[kind] = fn
+        return fn
+    return register
+
+
+# ------------------------------------------------------------------ the loop
+
+
+def _prepare(ctx: Ctx) -> "tuple[Edit, CheckError] | None":
+    """Hook for whole-pass analysis; rules for single errors are in RULES."""
+    return None
+
+
+def _collect(ctx: Ctx) -> list[tuple[Edit, CheckError]]:
+    """Choose this pass's edits: one per error, cut at the first swallowing one."""
+    found: list[tuple[Edit, CheckError]] = []
+    special = _prepare(ctx)
+    if special is not None:
+        found.append(special)
+    for error in ctx.errors:
+        fn = RULES.get(error.kind)
+        edit = fn(ctx, error) if fn else None
+        if edit is not None:
+            found.append((edit, error))
+
+    cut, keep = ctx.n + 1, None
+    for edit, error in found:
+        if edit.swallow:
+            where = min(ctx.at(error), edit.start)
+            if where < cut:
+                cut, keep = where, edit
+    found = [(ed, er) for ed, er in found if ed is keep or ed.start < cut]
+
+    # Inserts at one point: close the innermost element first.
+    def order(pair: tuple[Edit, CheckError]):
+        edit, error = pair
+        at = ctx.at(error)
+        return edit.start, edit.end, -at if error.kind == "unclosed-element" else at
+    found.sort(key=order)
+
+    chosen: list[tuple[Edit, CheckError]] = []
+    last_end = -1
+    for edit, error in found:
+        if edit.start < last_end:  # overlaps an edit already chosen
+            continue
+        chosen.append((edit, error))
+        last_end = max(last_end, edit.end)
+    return chosen
+
+
+def _to_original(offset: int, history: list[list[tuple[int, int, int]]]) -> int:
+    """Map an offset in the current text back through every applied pass."""
+    for applied in reversed(history):
+        delta = 0
+        for start, end, new_len in applied:
+            out = start + delta
+            if offset < out:
+                break
+            if offset < out + new_len:  # inside text the fixer wrote
+                offset, delta = start, 0
+                break
+            delta += new_len - (end - start)
+        offset -= delta
+    return offset
+
+
+def fix(source: str, max_passes: int = 50) -> FixResult:
+    """Correct `source`; see the module docstring."""
+    text = source
+    first = Ctx(source)
+    ctx = first
+    fixes: list[Fix] = []
+    history: list[list[tuple[int, int, int]]] = []
+    passes = 0
+    while ctx.errors and passes < max_passes:
+        chosen = _collect(ctx)
+        if not chosen:
+            break
+        out: list[str] = []
+        applied: list[tuple[int, int, int]] = []
+        prev = 0
+        for edit, error in chosen:
+            line, col = first.pos(_to_original(ctx.at(error), history))
+            fixes.append(Fix(line, col, edit.kind or error.kind, edit.confidence,
+                             edit.description))
+            out.append(text[prev:edit.start])
+            out.append(edit.text)
+            applied.append((edit.start, edit.end, len(edit.text)))
+            prev = edit.end
+        out.append(text[prev:])
+        text = "".join(out)
+        history.append(applied)
+        passes += 1
+        ctx = Ctx(text)
+    fixes.sort(key=lambda f: (f.line, f.col))
+    return FixResult(text, fixes, first.errors, ctx.errors, passes)
