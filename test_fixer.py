@@ -83,3 +83,21 @@ def test_tree_rules():
 def test_fix_positions_are_in_the_original_file():
     r = fix('<br></br>\n<a href="x" href="y">t</a>')
     assert [(f.line, f.col) for f in r.fixes] == [(1, 5), (2, 13)]
+
+
+TAG_CASES = [
+    ("<div class=x<p>hi</p></div>", "<div class=x><p>hi</p></div>", [("missing-gt", "safe")]),
+    ("<p>a</p><div", "<p>a</p><div></div>", None),
+    ('<a b="1"c="2">t</a>', '<a b="1" c="2">t</a>', [("missing-space", "safe")]),
+    ("<p class = >t</p>", "<p class >t</p>", [("missing-attr-value", "safe")]),
+    ("<p =x>t</p>", "<p x>t</p>", [("bad-attr-name", "safe")]),
+    ('<a b"c>t</a>', "<a b c>t</a>", [("bad-attr-name", "safe")]),
+    ("<a b/c>t</a>", "<a b c>t</a>", [("stray-slash", "safe")]),
+    ("<a / b>t</a>", "<a  b>t</a>", [("stray-slash", "safe")]),
+    ("<a b==x>t</a>", '<a b="=x">t</a>', [("bad-attr-value", "safe")]),
+    ("<a$b>t</a$b>", "<ab>t</ab>", [("bad-tag-name", "guess")] * 2),
+]
+
+
+def test_tag_rules():
+    run_cases(TAG_CASES)

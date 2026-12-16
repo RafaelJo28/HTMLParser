@@ -384,3 +384,77 @@ def _duplicate_id(ctx: Ctx, e: CheckError) -> Edit | None:
     if ctx.text[start] in "\"'":
         start += 1
     return Edit(start, start + len(old), new, GUESS, f'renamed id "{old}" to "{new}"')
+
+
+# ------------------------------------------------- rules: inside a start tag
+
+_NAME_BREAK = _WS + "<>/=\"'"
+
+
+def _drop_char(ctx: Ctx, at: int, kind_text: str) -> Edit:
+    """Remove one stray character; between two names it becomes a space."""
+    s = ctx.text
+    glued = (at > 0 and s[at - 1] not in _NAME_BREAK
+             and at + 1 < ctx.n and s[at + 1] not in _NAME_BREAK)
+    if glued:
+        return Edit(at, at + 1, " ", SAFE, f"replaced stray {kind_text} with a space")
+    return Edit(at, at + 1, "", SAFE, f"removed stray {kind_text}")
+
+
+@rule("missing-gt")
+def _missing_gt(ctx: Ctx, e: CheckError) -> Edit | None:
+    at = _left_over_blank(ctx.text, ctx.at(e))
+    return Edit(at, at, ">", SAFE, "inserted the missing >")
+
+
+@rule("eof-in-tag")
+def _eof_in_tag(ctx: Ctx, e: CheckError) -> Edit | None:
+    at = _left_over_blank(ctx.text, ctx.n, ctx.at(e) + 1)
+    return Edit(at, at, ">", SAFE, "closed the tag with >", swallow=True)
+
+
+@rule("missing-space")
+def _missing_space(ctx: Ctx, e: CheckError) -> Edit | None:
+    at = ctx.at(e)
+    return Edit(at, at, " ", SAFE, "inserted a space between attributes")
+
+
+@rule("missing-attr-value")
+def _missing_attr_value(ctx: Ctx, e: CheckError) -> Edit | None:
+    eq = _left_over_blank(ctx.text, ctx.at(e)) - 1
+    if eq < 0 or ctx.text[eq] != "=":
+        return None
+    return Edit(_left_over_blank(ctx.text, eq), eq + 1, "", SAFE, "removed = with no value")
+
+
+@rule("bad-attr-name")
+def _bad_attr_name(ctx: Ctx, e: CheckError) -> Edit | None:
+    at = ctx.at(e)
+    return _drop_char(ctx, at, ctx.text[at])
+
+
+@rule("stray-slash")
+def _stray_slash(ctx: Ctx, e: CheckError) -> Edit | None:
+    return _drop_char(ctx, ctx.at(e), "/")
+
+
+@rule("bad-attr-value")
+def _bad_attr_value(ctx: Ctx, e: CheckError) -> Edit | None:
+    i = ctx.token_at(e.line, e.col)
+    if i is None:
+        return None
+    start, end = ctx.token_span(i)
+    value = ctx.text[start:end]
+    return Edit(start, end, f'"{value}"', SAFE, f"put {value} in quotes")
+
+
+@rule("bad-tag-name")
+def _bad_tag_name(ctx: Ctx, e: CheckError) -> Edit | None:
+    start = end = ctx.at(e)
+    while end < ctx.n and ctx.text[end] not in _WS + "/>":
+        end += 1
+    old = ctx.text[start:end]
+    new = re.sub(r"[^A-Za-z0-9-]", "", old)
+    if new == old:
+        return None
+    return Edit(start, end, new, GUESS, f"renamed tag {old} to {new}")
