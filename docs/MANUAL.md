@@ -1,7 +1,7 @@
 # HTML Parser and Checker: program manual
 
 This manual explains how to install the checker, run it on HTML files, read
-its diagnostics, and use the developer tools: the token dump, the LL(1)
+its diagnostics, write a corrected copy, and use the developer tools: the token dump, the LL(1)
 grammar and trace views, the test data generator, the tests and the
 benchmarks. Every screenshot shows real output; regenerate them with
 `python docs/make_screenshots.py`.
@@ -95,7 +95,116 @@ Every node has a `type` (`document`, `doctype`, `element`, `text`,
 `rawtext`, `comment`), its `line` and `col`, and, where it applies, `name`,
 `attrs`, `value` and `children`.
 
-## 3. Developer tools
+## 3. Correcting a file
+
+```console
+python cli.py FILE --fix [-o OUT] [--diff]
+```
+
+| Option | Effect |
+|---|---|
+| `--fix` | print a corrected copy of the file on standard output |
+| `-o OUT` | write the corrected copy to `OUT` instead (`OUT` must not be the input file) |
+| `--diff` | print a unified diff of the changes instead of the whole file |
+
+The input file is never changed. The diagnostics are printed as usual,
+followed by one line per edit and a summary:
+
+```console
+$ python cli.py examples/broken.html --fix --diff
+...
+examples/broken.html:5:5: fixed (safe) unclosed-element: inserted </p>
+examples/broken.html:5:18: fixed (safe) duplicate-attribute: removed repeated class="b"
+examples/broken.html:7:9: fixed (guess) duplicate-id: renamed id "main" to "main-2"
+examples/broken.html:8:7: fixed (safe) void-end-tag: removed </br>
+examples/broken.html:9:24: fixed (guess) unterminated-attr-value: closed the quote with "
+8 error(s) found, 5 edit(s) made (3 safe, 2 guess), 0 error(s) left
+--- examples/broken.html
++++ examples/broken.html (fixed)
+@@ -2,10 +2,10 @@
+ <html>
+ <body>
+   <div id="main">
+-    <p class="a" class="b">Duplicate attribute
++    <p class="a">Duplicate attribute</p>
+   </div>
+-  <span id="main">Duplicate id</span>
+-  <br></br>
+-  <img src="x.png" alt="unterminated>
++  <span id="main-2">Duplicate id</span>
++  <br>
++  <img src="x.png" alt="unterminated">
+ </body>
+ </html>
+```
+
+The summary counts three different things. Eight errors were found, but
+three of them were consequences of the unclosed quote on line 9, so five
+edits were enough.
+
+### How it works
+
+Each diagnostic is turned into one small edit on the text. The edits are
+applied and the checker runs again; this repeats until no errors are left.
+Some errors make the lexer lose the rest of the file (an unclosed quote or
+comment, end of file inside a tag). In that case only the edits up to that
+error are applied in that round, and the rest of the file is checked afresh
+in the next one.
+
+Everything outside the edits stays exactly as written, including line
+endings, spacing and the contents of `<script>`, `<style>` and comments.
+
+### Safe and guess
+
+| Label | Meaning |
+|---|---|
+| `safe` | The edit writes down the repair the checker had already assumed. The corrected file has the same elements, attributes and nesting as the tree printed for the broken file. |
+| `guess` | The checker's assumption could not be used as a fix, or there was none, so the fixer chose. Look at these. |
+
+The fixer does not delete content to make an error go away. It removes only
+the faulty markup itself: a stray end tag, a repeated attribute, a stray
+character.
+
+### What each error becomes
+
+| Error | Edit | Label |
+|---|---|---|
+| `unclosed-element` | insert the end tag where the checker closed the element | safe |
+| `stray-end-tag` | remove it; if the innermost open element is itself never closed, rename the tag to close that element (`<em>a</span>` becomes `<em>a</em>`) | safe; guess for the rename |
+| `void-end-tag` | remove it | safe |
+| `duplicate-attribute` | remove the repeated attribute | safe |
+| `duplicate-id` | rename the later id to `value-2`, `value-3`, ... | guess |
+| `missing-gt`, `eof-in-tag` | insert `>` | safe |
+| `missing-space` | insert a space | safe |
+| `missing-attr-value` | remove the `=` | safe |
+| `bad-attr-name`, `stray-slash` | remove the stray character, or make it a space when it sits between two names | safe |
+| `bad-attr-value` | put the value in quotes | safe |
+| `stray-lt`, `bad-charref` | write `&lt;` or `&amp;` | safe |
+| `bad-end-tag` | remove `</>`; remove extra text after the name; or insert `>` after the name when the tag runs into the next line or tag | safe; guess for the last case |
+| `bad-tag-name` | drop the invalid characters from the name | guess |
+| `bogus-declaration` | rewrite `<!x>` as the comment `<!--x-->` | safe; guess if it has no `>` |
+| `bad-comment` | split each `--` inside the comment | safe |
+| `eof-in-comment` | insert `-->` before the next `<` on the line, or at the end of the line | guess |
+| `unterminated-attr-value` | insert the closing quote before the next `>` on the line, or at the end of the line | guess |
+| `bad-doctype` | replace it with `<!DOCTYPE html>` | guess |
+| `eof-in-doctype` | insert `>` | safe at end of file, otherwise guess |
+| `eof-in-rawtext` | append `</script>` or `</style>` | safe |
+| `syntax-error` | no rule; listed as "not fixed" | |
+
+An unclosed quote is also recognised when a later quote happens to close it,
+as in `<a href="x>text</a> <b class="y">`. The checker reports this as
+malformed attributes further on; the fixer closes the quote before the `>`.
+
+### Limits
+
+- A corrected file passes this checker. It is not always the file the author
+  meant. An end tag for an unclosed element goes where the checker closed
+  the element, which can be later than where the author left it out.
+  `bench/RESULTS.md`, section 4, has the measured figures.
+- The fixer works on the same HTML subset as the checker.
+- It does not touch JavaScript or CSS.
+
+## 4. Developer tools
 
 ### Token dump (lexer)
 
@@ -153,7 +262,7 @@ report. `corpus` writes valid pages, one broken copy per error kind, and a
 
 ![Generating a page, injecting an error and checking it](screenshots/08_testgen_inject.png)
 
-## 4. Tests
+## 5. Tests
 
 ```console
 pip install pytest
@@ -167,12 +276,13 @@ python -m pytest -q
 | `test_lexer.py` | tokens, positions, raw text, character references, lexer errors |
 | `test_tree.py` | tree building and the semantic checks |
 | `test_output.py` | tree and JSON output |
-| `test_cli.py` | the command line, exit codes |
+| `test_cli.py` | the command line, exit codes, `--fix` options |
+| `test_fixer.py` | one case per fix rule; injected faults are fixed; valid files are unchanged; random input always ends without errors |
 | `test_grammar.py` | FIRST/FOLLOW, parse table, conflict detection |
 | `test_ll1_parser.py` | parsing, recovery, trace mode, equivalence with the old driver |
 | `test_testgen.py` | generated pages are valid; every injected error is reported where it was planted |
 
-## 5. Benchmarks
+## 6. Benchmarks
 
 ```console
 pip install -r bench/requirements.txt
@@ -183,8 +293,9 @@ python bench/make_charts.py
 This compares the checker with html5lib for speed and error detection. The
 raw results go to `bench/results/`, the charts to `bench/charts/`, and the
 analysis is in `bench/RESULTS.md`. A full run takes a few minutes.
+`python bench/run_fix_bench.py` measures `--fix` on the same injected faults.
 
-## 6. Limitations
+## 7. Limitations
 
 - The checker supports the subset described in the README, not all of HTML5.
   For example, HTML5 lets `</p>` and `</li>` be left out; this checker
@@ -193,3 +304,4 @@ analysis is in `bench/RESULTS.md`. A full run takes a few minutes.
 - One wrong end tag whose name matches an element higher up closes that
   element and reports everything in between as unclosed, so a single mistake
   can produce several diagnostics.
+- `--fix` has its own limits; see the end of section 3.

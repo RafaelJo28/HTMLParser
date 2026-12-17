@@ -44,6 +44,21 @@ Exit codes:
 - `1`: HTML errors were reported
 - `2`: the input file could not be read or command-line arguments were invalid
 
+Write a corrected copy of a file:
+
+```console
+python cli.py page.html --fix                 # corrected HTML on standard output
+python cli.py page.html --fix -o fixed.html   # ... or in a new file
+python cli.py page.html --fix --diff          # only what would change
+```
+
+`--fix` turns each diagnostic into a small text edit, applies the edits and
+checks the result again until no errors are left. Each edit is listed with
+its position and labelled `safe` (it writes down the repair the checker had
+already assumed) or `guess` (the fixer had to choose, for example where an
+unclosed quote ends). The input file is never changed. See section 3 of
+`docs/MANUAL.md` for the rules.
+
 You can also run the lexer on its own to print tokens:
 
 ```console
@@ -103,7 +118,8 @@ python bench/run_bench.py && python bench/make_charts.py
 
 This compares the checker with html5lib for speed and error detection. The
 results and charts go to `bench/results/` and `bench/charts/`, and the analysis
-is in `bench/RESULTS.md`.
+is in `bench/RESULTS.md`. `python bench/run_fix_bench.py` measures `--fix` on
+the same injected faults.
 
 ## Project files
 
@@ -115,10 +131,11 @@ is in `bench/RESULTS.md`.
 - `bench/` — html5lib benchmarks, charts and results analysis
 - `docs/MANUAL.md` — program manual with screenshots (`docs/make_screenshots.py` regenerates them)
 - `examples/` — a valid and a broken sample page
+- `fixer.py` — `--fix`: turns diagnostics into text edits and re-checks
 - `tree.py` — document nodes and structural checks
 - `output.py` — formatted tree and JSON serialization
 - `cli.py` — command-line interface
-- `test_*.py` — lexer, tree, output, and CLI tests
+- `test_*.py` — lexer, grammar, parser, tree, fixer, output, and CLI tests
 
 ## Tests
 
