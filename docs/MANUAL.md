@@ -177,7 +177,7 @@ character.
 | `missing-gt`, `eof-in-tag` | insert `>` | safe |
 | `missing-space` | insert a space | safe |
 | `missing-attr-value` | remove the `=` | safe |
-| `bad-attr-name`, `stray-slash` | remove the stray character, or make it a space when it sits between two names | safe |
+| `bad-attr-name`, `stray-slash` | remove the stray character, or make it a space when a name touches it | safe |
 | `bad-attr-value` | put the value in quotes | safe |
 | `stray-lt`, `bad-charref` | write `&lt;` or `&amp;` | safe |
 | `bad-end-tag` | remove `</>`; remove extra text after the name; or insert `>` after the name when the tag runs into the next line or tag | safe; guess for the last case |

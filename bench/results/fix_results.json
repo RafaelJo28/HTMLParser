@@ -9,7 +9,7 @@
       "edits_per_fault": 1.01,
       "safe_edits": 202,
       "guess_edits": 0,
-      "ms_per_file": 12.195165615007681
+      "ms_per_file": 12.457760549998511
     },
     {
       "kind": "stray-end-tag",
@@ -19,7 +19,7 @@
       "edits_per_fault": 1.0,
       "safe_edits": 200,
       "guess_edits": 0,
-      "ms_per_file": 12.59575295500781
+      "ms_per_file": 12.288435230002506
     },
     {
       "kind": "mismatched-end-tag",
@@ -29,7 +29,7 @@
       "edits_per_fault": 1.075,
       "safe_edits": 28,
       "guess_edits": 187,
-      "ms_per_file": 12.302884724999785
+      "ms_per_file": 12.416230395010643
     },
     {
       "kind": "void-end-tag",
@@ -39,7 +39,7 @@
       "edits_per_fault": 1.0,
       "safe_edits": 200,
       "guess_edits": 0,
-      "ms_per_file": 12.043631220002453
+      "ms_per_file": 12.502749724995965
     },
     {
       "kind": "duplicate-attribute",
@@ -49,7 +49,7 @@
       "edits_per_fault": 1.0,
       "safe_edits": 200,
       "guess_edits": 0,
-      "ms_per_file": 12.016775039994627
+      "ms_per_file": 12.690848720000076
     },
     {
       "kind": "duplicate-id",
@@ -59,17 +59,17 @@
       "edits_per_fault": 1.0,
       "safe_edits": 0,
       "guess_edits": 200,
-      "ms_per_file": 12.163011775007817
+      "ms_per_file": 12.757186809991481
     },
     {
       "kind": "missing-gt",
       "pages": 200,
       "clean_pct": 100.0,
-      "restored_pct": 18.5,
-      "edits_per_fault": 1.815,
-      "safe_edits": 363,
+      "restored_pct": 100.0,
+      "edits_per_fault": 1.0,
+      "safe_edits": 200,
       "guess_edits": 0,
-      "ms_per_file": 12.197420370002874
+      "ms_per_file": 12.964384434998237
     },
     {
       "kind": "unterminated-attr-value",
@@ -79,7 +79,7 @@
       "edits_per_fault": 1.0,
       "safe_edits": 0,
       "guess_edits": 200,
-      "ms_per_file": 11.965027929992402
+      "ms_per_file": 12.536254269996334
     },
     {
       "kind": "bad-charref",
@@ -89,7 +89,7 @@
       "edits_per_fault": 1.035,
       "safe_edits": 207,
       "guess_edits": 0,
-      "ms_per_file": 11.987013679998881
+      "ms_per_file": 12.5025823999988
     },
     {
       "kind": "stray-lt",
@@ -99,7 +99,7 @@
       "edits_per_fault": 1.035,
       "safe_edits": 207,
       "guess_edits": 0,
-      "ms_per_file": 11.996325065008477
+      "ms_per_file": 12.566943130003665
     },
     {
       "kind": "unterminated-comment",
@@ -109,7 +109,7 @@
       "edits_per_fault": 1.0,
       "safe_edits": 0,
       "guess_edits": 200,
-      "ms_per_file": 10.687170764997518
+      "ms_per_file": 11.240130239995096
     }
   ]
 }

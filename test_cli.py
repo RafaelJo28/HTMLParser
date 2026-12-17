@@ -107,3 +107,22 @@ def test_fix_option_conflicts(tmp_path):
     for args in (["-o", "x.html"], ["--diff"], ["--fix", "--tree"], ["--fix", "--json"]):
         result = run_cli(tmp_path, "bad.html", args, "<p>a")
         assert result.returncode == 2, args
+
+
+def test_fix_diff_without_a_final_newline(tmp_path):
+    result = run_cli(tmp_path, "bad.html", ["--fix", "--diff"], "<p>a")
+    lines = result.stdout.split("\n")
+    assert "-<p>a" in lines and "+<p>a</p>" in lines
+    assert "\\ No newline at end of file" in lines
+
+
+def test_fix_reports_where_an_error_was_left(tmp_path, monkeypatch):
+    import cli
+    import fixer
+    monkeypatch.setitem(fixer.RULES, "void-end-tag", lambda ctx, e: None)
+    (tmp_path / "bad.html").write_text("<p>a</p>\n<br></br>\n", encoding="utf-8")
+    import io, contextlib
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+        cli.main([str(tmp_path / "bad.html"), "--fix"])
+    assert "bad.html:2:5: not fixed: void-end-tag" in err.getvalue()

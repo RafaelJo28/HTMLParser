@@ -78,7 +78,7 @@ What this shows:
 | void end tag (`</br>`) | 100% | 100.0% | 1.00 | 200 / 0 |
 | duplicate attribute | 100% | 100.0% | 1.00 | 200 / 0 |
 | duplicate id | 100% | 0.0% | 1.00 | 0 / 200 |
-| missing `>` | 100% | 18.5% | 1.81 | 363 / 0 |
+| missing `>` | 100% | 100.0% | 1.00 | 200 / 0 |
 | unterminated attribute value | 100% | 100.0% | 1.00 | 0 / 200 |
 | bare `&` | 100% | 0.0% | 1.03 | 207 / 0 |
 | bare `<` | 100% | 0.0% | 1.03 | 207 / 0 |
@@ -88,10 +88,9 @@ What this shows:
 
 1. **Every corrected file passes the checker.** That is what the fixer is built to guarantee: it re-runs the checker after each round of edits and stops when no errors are left.
 2. **About one edit per fault.** Cascades do not turn into extra edits. An unterminated quote or comment produced 6–7 diagnostics in section 3 and one edit here, because the consequences disappear once the cause is fixed.
-3. **Passing the checker is not the same as getting the original page back.** Over all kinds, 57% of the files come back identical to the page before the fault.
-   - Stray and void end tags, duplicate attributes, unterminated quotes and comments are restored (99–100%).
+3. **Passing the checker is not the same as getting the original page back.** Over all kinds, 64% of the files come back identical to the page before the fault.
+   - Stray and void end tags, duplicate attributes, a missing `>`, unterminated quotes and comments are restored (99–100%).
    - A dropped end tag is restored 11.5% of the time. The fixer puts the end tag where the checker closed the element, which is just before the parent's end tag. The author usually left it out earlier, before the next sibling. Deciding that needs HTML's content rules (a `<p>` cannot contain another `<p>`), which this checker does not have.
-   - A missing `>` is restored 18.5% of the time. When text follows the tag, the lexer reads the words as attribute names, and the `>` goes after them.
    - A bare `&` or `<` becomes `&amp;` or `&lt;`, and a duplicate id gets a new name. These are corrections, but they can never equal the original, so they score 0% by construction.
 4. **Cost.** A 200-element page (about 14 KiB) takes 12 ms to fix: one check to find the errors and one or two more to confirm the result.
 

@@ -63,7 +63,8 @@ def _fix(args, source: str, errors: list[CheckError]) -> int:
         )
     for err in result.remaining:
         print(
-            f"{args.FILE}: not fixed: {err.kind}: {err.message}", file=sys.stderr
+            f"{args.FILE}:{err.line}:{err.col}: not fixed: {err.kind}: {err.message}",
+            file=sys.stderr,
         )
     if errors:
         safe = sum(f.confidence == SAFE for f in result.fixes)
@@ -76,7 +77,8 @@ def _fix(args, source: str, errors: list[CheckError]) -> int:
 
     if args.diff:
         text = "".join(
-            difflib.unified_diff(
+            line if line.endswith("\n") else line + "\n\\ No newline at end of file\n"
+            for line in difflib.unified_diff(
                 source.splitlines(keepends=True),
                 result.source.splitlines(keepends=True),
                 fromfile=args.FILE,

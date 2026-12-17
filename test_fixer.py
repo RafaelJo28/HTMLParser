@@ -246,3 +246,79 @@ def test_fuzz_terminates_and_cleans():
         r = fix(src)
         assert r.passes < 50, src
         assert {e.kind for e in r.remaining} <= {"syntax-error"}, (src, r.source, r.remaining)
+
+
+# ---------------------------------------------------------------- review cases
+
+
+def tree_shape(node):
+    return shape(node)
+
+
+@pytest.mark.parametrize("src, expected", [
+    ('<ul>\n  <li class="a"\n</ul>\n', '<ul>\n  <li class="a"></li>\n</ul>\n'),
+    ("<div><p\n</div>", "<div><p></p>\n</div>"),
+    ("<div><p x\n</div>", "<div><p x></p>\n</div>"),
+    ("<p>a<br\n<b>x</b></p>", "<p>a<br>\n<b>x</b></p>"),
+])
+def test_missing_gt_before_another_tag(src, expected):
+    r = fix(src)
+    assert r.source == expected
+    assert r.remaining == []
+
+
+def test_void_element_missing_gt_is_one_edit():
+    r = fix("<p>a<br\n<b>x</b></p>")
+    assert labels(r) == [("missing-gt", "safe")]
+
+
+@pytest.mark.parametrize("src, expected", [
+    ("<br//x>", "<br  x>"),
+    ("<a b//c>t</a>", "<a b  c>t</a>"),
+])
+def test_stray_characters_never_glue_two_names(src, expected):
+    assert fix(src).source == expected
+
+
+@pytest.mark.parametrize("src", ["<br//x>", "<a b//c>t</a>", "<br/=c>", '<a b"c>t</a>'])
+def test_stray_character_fixes_keep_the_tree(src):
+    r = fix(src)
+    assert r.remaining == []
+    assert tree_shape(check(src)[0]) == tree_shape(check(r.source)[0]), r.source
+
+
+@pytest.mark.parametrize("src, kept", [
+    ("<p>if a </ 5 and b > 3 then</p>", " 5 and b "),
+    ("<p>x </ b then c > d</p>", " b then c "),
+])
+def test_end_tag_without_a_name_keeps_the_text(src, kept):
+    r = fix(src)
+    assert kept in r.source and r.remaining == []
+    assert all(f.confidence == "guess" for f in r.fixes)
+
+
+def test_empty_end_tag_is_still_removed():
+    assert fix("<p>a</>b</p>").source == "<p>ab</p>"
+
+
+@pytest.mark.parametrize("src, expected", [
+    ('<a title="a > b"class="c">t</a>', '<a title="a > b" class="c">t</a>'),
+    ("<a onclick=\"if (a > b) go('x')\"id=\"k\">t</a>",
+     "<a onclick=\"if (a > b) go('x')\" id=\"k\">t</a>"),
+])
+def test_gt_in_a_closed_value_is_kept_when_the_tag_has_another_fault(src, expected):
+    assert fix(src).source == expected
+
+
+def test_positions_are_original_after_several_passes():
+    r = fix('<img alt="x>\n<p>a</p>\n<br></br>\n')
+    assert r.passes >= 2
+    assert [(f.line, f.col, f.kind) for f in r.fixes] == [
+        (1, 10, "unterminated-attr-value"), (3, 5, "void-end-tag")]
+
+
+def test_many_unclosed_quotes_are_all_fixed():
+    src = "".join(f'<img alt="x{i}>\n' for i in range(60))
+    r = fix(src)
+    assert r.remaining == []
+    assert r.source == "".join(f'<img alt="x{i}">\n' for i in range(60))

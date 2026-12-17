@@ -8,7 +8,7 @@ applied, and the checker runs again. This repeats until no errors are left.
     result = fix(source)
     result.source     corrected text
     result.fixes      what was changed, with positions in the ORIGINAL text
-    result.remaining  errors the fixer has no rule for (normally empty)
+    result.remaining  errors still there at the end (normally empty)
 
 Two labels
 ----------
@@ -23,8 +23,8 @@ Two rules for every edit
 ------------------------
 * Content is never deleted to make an error go away. Only the faulty markup
   itself may go: a stray end tag, a repeated attribute, one stray character.
-* A stray character between two names becomes a space, so <a b"c> keeps the
-  two attributes the checker saw.
+* A stray character with a name on either side becomes a space, so <a b"c>
+  keeps the two attributes the checker saw.
 
 Why several passes
 ------------------
@@ -257,8 +257,10 @@ def _to_original(offset: int, history: list[list[tuple[int, int, int]]]) -> int:
     return offset
 
 
-def fix(source: str, max_passes: int = 50) -> FixResult:
+def fix(source: str, max_passes: int | None = None) -> FixResult:
     """Correct `source`; see the module docstring."""
+    if max_passes is None:  # every pass makes an edit; a tag needs a few at most
+        max_passes = 50 + 4 * source.count("<")
     text = source
     first = Ctx(source)
     ctx = first
@@ -326,6 +328,8 @@ def _unclosed_element(ctx: Ctx, e: CheckError) -> Edit | None:
     i = ctx.token_at(e.line, e.col)
     if i is None or e.related is None or (e.line, e.col) in ctx.closed_by_rename:
         return None
+    if ctx.tokens[i].type is _T.VOID_OPEN:
+        return None  # reported only because its own tag is malformed
     name = ctx.tokens[i].value
     at = _left_over_blank(ctx.text, ctx.offset(*e.related), ctx.token_span(i)[1])
     return Edit(at, at, f"</{name}>", SAFE, f"inserted </{name}>")
@@ -388,15 +392,11 @@ def _duplicate_id(ctx: Ctx, e: CheckError) -> Edit | None:
 
 # ------------------------------------------------- rules: inside a start tag
 
-_NAME_BREAK = _WS + "<>/=\"'"
-
-
 def _drop_char(ctx: Ctx, at: int, kind_text: str) -> Edit:
-    """Remove one stray character; between two names it becomes a space."""
+    """Remove one stray character; unless a blank is next to it, it becomes a space."""
     s = ctx.text
-    glued = (at > 0 and s[at - 1] not in _NAME_BREAK
-             and at + 1 < ctx.n and s[at + 1] not in _NAME_BREAK)
-    if glued:
+    apart = (at > 0 and s[at - 1] in _WS) or at + 1 >= ctx.n or s[at + 1] in _WS + ">"
+    if not apart:
         return Edit(at, at + 1, " ", SAFE, f"replaced stray {kind_text} with a space")
     return Edit(at, at + 1, "", SAFE, f"removed stray {kind_text}")
 
@@ -404,7 +404,7 @@ def _drop_char(ctx: Ctx, at: int, kind_text: str) -> Edit:
 @rule("missing-gt")
 def _missing_gt(ctx: Ctx, e: CheckError) -> Edit | None:
     at = _left_over_blank(ctx.text, ctx.at(e))
-    return Edit(at, at, ">", SAFE, "inserted the missing >")
+    return Edit(at, at, ">", SAFE, "inserted the missing >", swallow=True)
 
 
 @rule("eof-in-tag")
@@ -495,7 +495,7 @@ def _bad_end_tag(ctx: Ctx, e: CheckError) -> Edit | None:
             return Edit(k, j + 1, ">", SAFE, f"removed the extra text in </{name}>")
         return Edit(k, k, ">", GUESS, f"closed </{name} with >", swallow=True)
     j = s.find(">", k)
-    if j != -1 and not _crosses(s, k, j):
+    if j != -1 and not s[k:j].strip():
         return Edit(start, j + 1, "", SAFE, f"removed {s[start:j + 1]}")
     return Edit(start, start + 1, "&lt;", GUESS, "wrote </ as &lt;/", swallow=True)
 
@@ -579,7 +579,8 @@ def _runaway_quote(ctx: Ctx) -> "tuple[Edit, CheckError] | None":
 
     <a href="x>text</a> <b class="y">: the lexer reports no unterminated value
     here, because the value simply runs to the next quote. What gives it away
-    is a quoted value that contains ">" or a line break in a tag that has
+    is a quoted value that contains a line break, or both "<" and ">" (the
+    text up to that later tag), in a tag that has
     malformed attributes after that value (lexer errors; a duplicate attribute
     alone says nothing about quotes).
     """
@@ -592,7 +593,7 @@ def _runaway_quote(ctx: Ctx) -> "tuple[Edit, CheckError] | None":
         if tok.type is not _T.ATTR_VALUE:
             continue
         start, end = ctx.token_span(i)
-        if ctx.text[start] not in "\"'" or not (">" in tok.value or "\n" in tok.value):
+        if ctx.text[start] not in "\"'" or not ("\n" in tok.value or ("<" in tok.value and ">" in tok.value)):
             continue
         j = i + 1  # end of this tag
         while toks[j].type in (_T.ATTR_NAME, _T.EQ, _T.ATTR_VALUE):
