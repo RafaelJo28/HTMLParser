@@ -1,0 +1,115 @@
+{
+  "docs_per_kind": 200,
+  "rows": [
+    {
+      "kind": "drop-end-tag",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 11.5,
+      "edits_per_fault": 1.01,
+      "safe_edits": 202,
+      "guess_edits": 0,
+      "ms_per_file": 12.195165615007681
+    },
+    {
+      "kind": "stray-end-tag",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 100.0,
+      "edits_per_fault": 1.0,
+      "safe_edits": 200,
+      "guess_edits": 0,
+      "ms_per_file": 12.59575295500781
+    },
+    {
+      "kind": "mismatched-end-tag",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 93.5,
+      "edits_per_fault": 1.075,
+      "safe_edits": 28,
+      "guess_edits": 187,
+      "ms_per_file": 12.302884724999785
+    },
+    {
+      "kind": "void-end-tag",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 100.0,
+      "edits_per_fault": 1.0,
+      "safe_edits": 200,
+      "guess_edits": 0,
+      "ms_per_file": 12.043631220002453
+    },
+    {
+      "kind": "duplicate-attribute",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 100.0,
+      "edits_per_fault": 1.0,
+      "safe_edits": 200,
+      "guess_edits": 0,
+      "ms_per_file": 12.016775039994627
+    },
+    {
+      "kind": "duplicate-id",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 0.0,
+      "edits_per_fault": 1.0,
+      "safe_edits": 0,
+      "guess_edits": 200,
+      "ms_per_file": 12.163011775007817
+    },
+    {
+      "kind": "missing-gt",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 18.5,
+      "edits_per_fault": 1.815,
+      "safe_edits": 363,
+      "guess_edits": 0,
+      "ms_per_file": 12.197420370002874
+    },
+    {
+      "kind": "unterminated-attr-value",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 100.0,
+      "edits_per_fault": 1.0,
+      "safe_edits": 0,
+      "guess_edits": 200,
+      "ms_per_file": 11.965027929992402
+    },
+    {
+      "kind": "bad-charref",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 0.0,
+      "edits_per_fault": 1.035,
+      "safe_edits": 207,
+      "guess_edits": 0,
+      "ms_per_file": 11.987013679998881
+    },
+    {
+      "kind": "stray-lt",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 0.0,
+      "edits_per_fault": 1.035,
+      "safe_edits": 207,
+      "guess_edits": 0,
+      "ms_per_file": 11.996325065008477
+    },
+    {
+      "kind": "unterminated-comment",
+      "pages": 200,
+      "clean_pct": 100.0,
+      "restored_pct": 99.0,
+      "edits_per_fault": 1.0,
+      "safe_edits": 0,
+      "guess_edits": 200,
+      "ms_per_file": 10.687170764997518
+    }
+  ]
+}

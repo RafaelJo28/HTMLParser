@@ -65,8 +65,41 @@ What this shows:
 4. **Unterminated quotes and comments cascade in our checker.** The lexer correctly reports the fault at its location. But the unclosed quote or comment swallows the rest of the page, so every element that was open there is also reported as unclosed (6–7 errors). html5lib reports the end-of-file error and stops (2 errors, both at the end of the page).
 5. **A wrong end tag whose name matches an element higher up also cascades.** `TreeBuilder.on_end` closes everything above the match and reports it as unclosed. When the element's real end tag arrives, it becomes a stray end tag. The mismatched-end-tag rows show this: 2.0 errors per fault. In hand-written pages with deep nesting it can be more. html5lib's "any other end tag" rule ignores such a tag when a block-level element sits in between, which keeps the damage local. Adopting that rule is the most useful next improvement to the tree builder.
 
+## 4. Correcting the faults (`cli.py --fix`)
+
+`bench/run_fix_bench.py` runs the fixer on the same 2,200 files as section 3
+(200 pages × 11 injected faults) and writes `bench/results/fix_results.json`.
+
+| Error kind | Passes the checker after `--fix` | Identical to the page before the fault | Edits per fault | Safe / guess edits |
+|---|---:|---:|---:|---:|
+| drop an end tag | 100% | 11.5% | 1.01 | 202 / 0 |
+| stray end tag | 100% | 100.0% | 1.00 | 200 / 0 |
+| mismatched end tag | 100% | 93.5% | 1.07 | 28 / 187 |
+| void end tag (`</br>`) | 100% | 100.0% | 1.00 | 200 / 0 |
+| duplicate attribute | 100% | 100.0% | 1.00 | 200 / 0 |
+| duplicate id | 100% | 0.0% | 1.00 | 0 / 200 |
+| missing `>` | 100% | 18.5% | 1.81 | 363 / 0 |
+| unterminated attribute value | 100% | 100.0% | 1.00 | 0 / 200 |
+| bare `&` | 100% | 0.0% | 1.03 | 207 / 0 |
+| bare `<` | 100% | 0.0% | 1.03 | 207 / 0 |
+| unterminated comment | 100% | 99.0% | 1.00 | 0 / 200 |
+
+What this shows:
+
+1. **Every corrected file passes the checker.** That is what the fixer is built to guarantee: it re-runs the checker after each round of edits and stops when no errors are left.
+2. **About one edit per fault.** Cascades do not turn into extra edits. An unterminated quote or comment produced 6–7 diagnostics in section 3 and one edit here, because the consequences disappear once the cause is fixed.
+3. **Passing the checker is not the same as getting the original page back.** Over all kinds, 57% of the files come back identical to the page before the fault.
+   - Stray and void end tags, duplicate attributes, unterminated quotes and comments are restored (99–100%).
+   - A dropped end tag is restored 11.5% of the time. The fixer puts the end tag where the checker closed the element, which is just before the parent's end tag. The author usually left it out earlier, before the next sibling. Deciding that needs HTML's content rules (a `<p>` cannot contain another `<p>`), which this checker does not have.
+   - A missing `>` is restored 18.5% of the time. When text follows the tag, the lexer reads the words as attribute names, and the `>` goes after them.
+   - A bare `&` or `<` becomes `&amp;` or `&lt;`, and a duplicate id gets a new name. These are corrections, but they can never equal the original, so they score 0% by construction.
+4. **Cost.** A 200-element page (about 14 KiB) takes 12 ms to fix: one check to find the errors and one or two more to confirm the result.
+
+The fixer changes text only where it reports an edit, and it never writes to the input file.
+
 ## Threats to validity
 
 - The pages are generated. They cover the supported subset but not the variety of real websites.
 - Each page has one injected fault. With several faults close together, the cascades in points 4 and 5 can overlap.
 - The figures come from one machine and are best-of-5 measurements. Absolute times vary between machines, but the ratios and slopes are what matter.
+- The fixer's figures measure single injected faults on generated pages. "Identical to the original" is a strict measure; a file that differs may still be what the author wanted.
